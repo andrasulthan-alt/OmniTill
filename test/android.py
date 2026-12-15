@@ -38,7 +38,8 @@ def step(name, fn):
     try: fn()
     except Exception as e:
         print('FAIL', name, '::', e); adb('shell', 'screencap', '-p', '/sdcard/f.png', check=False); adb('pull', '/sdcard/f.png', 'android-failure.png', check=False)
-        print(adb('logcat', '-d', '-s', 'AndroidRuntime:E', 'chromium:*', 'cr_*:E', check=False)[-4000:]); sys.exit(1)
+        log = adb('logcat', '-d', '-b', 'main,system,crash,events', check=False).splitlines()
+        print('\n'.join([l[:260] for l in log if PKG in l or 'FATAL' in l or ' F DEBUG' in l or 'lowmemorykiller' in l][-70:])); sys.exit(1)
     done += 1; print('PASS', name, flush=True)
 
 def need(ok, why):
@@ -72,7 +73,7 @@ def offline():
     start(); find('Sign in to continue'); adb('shell', 'svc', 'wifi', 'enable', check=False); adb('shell', 'svc', 'data', 'enable', check=False)
 step('opens without a connection', offline)
 def light():
-    adb('shell', 'cmd', 'uimode', 'night', 'no', check=False); time.sleep(3); find('Sign in to continue'); adb('shell', 'cmd', 'uimode', 'night', 'yes', check=False); time.sleep(3); find('Sign in to continue')
+    for night in ['no', 'yes', 'no', 'yes']: adb('shell', 'cmd', 'uimode', 'night', night, check=False); time.sleep(3); find('Sign in to continue')
 step('survives switching between light and dark', light)
 step('no crash', lambda: need(PKG not in adb('logcat', '-d', '-s', 'AndroidRuntime:E', check=False), 'crashed'))
 adb('shell', 'screencap', '-p', '/sdcard/o.png'); adb('pull', '/sdcard/o.png', 'android-screen.png')
