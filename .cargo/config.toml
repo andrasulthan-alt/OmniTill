@@ -1,0 +1,6 @@
+[alias]
+xtask = "run --quiet --package xtask --"
+
+# Leptos keeps one copy of shared view code instead of one per screen: a smaller download.
+[target.wasm32-unknown-unknown]
+rustflags = ["--cfg", "erase_components"]
