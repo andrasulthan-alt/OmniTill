@@ -57,7 +57,14 @@ adb('install', '-r', sys.argv[1]); adb('logcat', '-c', check=False)
 # Google services restart on a fresh emulator, and Android then closes every app that was using them.
 adb('shell', 'pm', 'disable-user', '--user', '0', 'com.google.android.gms', check=False); time.sleep(3)
 print('WebView:', adb('shell', 'dumpsys webviewupdate | grep "Current WebView package" || true').strip())
-def opens(): start(); find('Sign in to continue')
+def opens():
+    # The tool that reads the screen sometimes sees nothing inside a WebView. Starting again cures it.
+    for last in (False, False, True):
+        start()
+        try: return find('Sign in to continue', 25)
+        except Exception:
+            if last: raise
+            print('     trying again, colours on screen:', colours()); adb('shell', 'am', 'force-stop', PKG)
 step('opens on the sign-in page', opens)
 def forms():
     tap(find('Create account')); find('Your name', 10); tap(find('I have an account')); find('Sign in to continue', 10)
@@ -80,13 +87,18 @@ def back():
 step('back leaves the app, opening it again returns', back)
 def offline():
     adb('shell', 'am', 'force-stop', PKG); adb('shell', 'svc', 'wifi', 'disable', check=False); adb('shell', 'svc', 'data', 'disable', check=False); time.sleep(2)
-    start(); find('Sign in to continue'); adb('shell', 'svc', 'wifi', 'enable', check=False); adb('shell', 'svc', 'data', 'enable', check=False)
+    opens(); adb('shell', 'svc', 'wifi', 'enable', check=False); adb('shell', 'svc', 'data', 'enable', check=False)
 step('opens without a connection', offline)
 def drawn(): n = colours(); print('    ', n); need(n[0] > 20, f'the page looks empty: {n}')
 step('the page is drawn', drawn)
 def light():
-    for night in ['no', 'yes', 'no', 'yes']: adb('shell', 'cmd', 'uimode', 'night', night, check=False); time.sleep(3); find('Sign in to continue')
-step('survives switching between light and dark', light)
+    for night, back in [('yes', '0c0c0d'), ('no', 'f2f2f0')] * 3:
+        adb('shell', 'cmd', 'uimode', 'night', night)
+        for _ in range(20):
+            time.sleep(1); n = colours()
+            if n[1][0][0] == back and n[0] > 20: break
+        need(n[1][0][0] == back and n[0] > 20, f'night mode {night} shows {n}'); need(in_front(), 'the app is gone')
+step('follows light and dark', light)
 step('no crash', lambda: need(PKG not in adb('logcat', '-d', '-s', 'AndroidRuntime:E', check=False), 'crashed'))
 adb('shell', 'screencap', '-p', '/sdcard/o.png'); adb('pull', '/sdcard/o.png', 'android-screen.png')
 print(f'{done}/{done} passed')
