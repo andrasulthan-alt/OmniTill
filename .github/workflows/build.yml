@@ -105,6 +105,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+          cache: gradle
       - name: Accept Android SDK licenses
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
 
@@ -140,7 +141,12 @@ jobs:
           ANDROID_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
         run: |
           chmod +x gradlew
-          ./gradlew --no-daemon assembleRelease -PappVersion="$VERSION" -PappVersionCode="$CODE"
+          # Maven Central sometimes answers "too many requests"
+          for wait in 30 90 180 0; do
+            ./gradlew --no-daemon assembleRelease -PappVersion="$VERSION" -PappVersionCode="$CODE" && break
+            [ $wait = 0 ] && exit 1
+            sleep $wait
+          done
           mkdir -p ../out && cp app/build/outputs/apk/release/app-release.apk "../out/OmniTill-$VERSION.apk"
           cd ../out && sha256sum *.apk | tee SHA256SUMS.txt && ls -l
 
@@ -157,7 +163,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        api: [29, 30, 31, 33, 34, 36]   # Android 10, 11, 12, 13, 14, 16
+        api: [29, 30, 31, 33, 34, 35, 36]   # Android 10, 11, 12, 13, 14, 15, 16
         target: [google_apis]
         include:
           - { api: 34, target: default }   # without Google services
@@ -184,9 +190,50 @@ jobs:
           name: android-${{ matrix.api }}-${{ matrix.target }}
           path: android-*.png
 
+  # Android 17 has a version with a dot, 37.0, which the action above cannot start yet.
+  phone17:
+    name: Android 17
+    needs: android
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      IMAGE: system-images;android-37.0;google_apis;x86_64
+      ANDROID_AVD_HOME: /home/runner/.android/avd
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: OmniTill-apk
+          path: out
+      - name: Make the phone
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'cmdline-tools;22.0' > /dev/null   # older tools write a broken phone
+          TOOLS="$ANDROID_HOME/cmdline-tools/22.0/bin"
+          yes | "$TOOLS/sdkmanager" emulator platform-tools "$IMAGE" > /dev/null
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | "$TOOLS/avdmanager" create avd --name seventeen --package "$IMAGE" --device pixel_6
+          echo 'hw.ramSize=4096' >> "$ANDROID_AVD_HOME/seventeen.avd/config.ini"
+          cat "$ANDROID_AVD_HOME/seventeen.ini"
+      - name: Try the APK
+        run: |
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          "$ANDROID_HOME/emulator/emulator" -avd seventeen -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot > emulator.log 2>&1 &
+          timeout 900 bash -c 'adb wait-for-device; until [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d "\r")" = 1 ]; do sleep 3; done' || { tail -50 emulator.log; exit 1; }
+          adb shell input keyevent 82
+          python3 test/android.py out/OmniTill-*.apk
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: android-37
+          path: |
+            android-*.png
+            emulator.log
+
   release:
     name: Release
-    needs: [android, phone]
+    needs: [android, phone, phone17]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     permissions:
