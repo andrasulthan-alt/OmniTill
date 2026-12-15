@@ -112,15 +112,15 @@ def offline():
 step('opens without a connection', offline)
 def drawn(): n = colours(); print('    ', n); need(n[0] > 20, f'the page looks empty: {n}')
 step('the page is drawn', drawn)
-def phone_is_dark(): return ' night ' in adb('shell', 'dumpsys activity activities | grep -m1 -i "GlobalConfig" || true').replace(',', ' ')
 def light():
-    adb('root', check=False); adb('wait-for-device')    # Android 10 takes the next command only from root
+    if adb('shell', 'getprop', 'ro.build.version.sdk').strip() == '29':     # Android 10 takes this command only from root
+        adb('root'); time.sleep(5); adb('wait-for-device')
     for night, back in [('yes', '0c0c0d'), ('no', 'f2f2f0')] * 3:
-        said = adb('shell', 'cmd', 'uimode', 'night', night).strip()
+        adb('shell', 'cmd', 'uimode', 'night', night)
         for _ in range(20):
             time.sleep(1); n = colours()
-            if n[1][0][0] == back and n[0] > 20: break
-        need(n[1][0][0] == back and n[0] > 20, f'night mode {night} ({said}), phone dark: {phone_is_dark()}, shows {n}\n' + adb('shell', 'dumpsys uimode; dumpsys activity activities | grep -i GlobalConfig; logcat -d | grep -i uimode | tail -5', check=False))
+            if n[1] and n[1][0][0] == back and n[0] > 20: break
+        else: raise Exception(f'night mode {night} shows {n}')
         need(in_front(), 'the app is gone')
 step('follows light and dark', light)
 step('no crash', lambda: need(PKG not in adb('logcat', '-d', '-s', 'AndroidRuntime:E', check=False), 'crashed'))
