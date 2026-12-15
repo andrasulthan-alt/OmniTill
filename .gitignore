@@ -9,4 +9,5 @@ android/app/build/
 android/local.properties
 *.log
 .DS_Store
-app/js/config.local.js
+/target
+/dist
