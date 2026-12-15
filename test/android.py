@@ -28,6 +28,13 @@ def find(text, seconds=40):
             if t[0] in ('Wait', 'Close app') and any("isn't responding" in x[0] for x in s): tap(t)
         time.sleep(1)
     raise Exception(f'"{text}" is not on the screen. There is: {[t[0] for t in screen()][:25]}')
+def colours():
+    """A drawn page has many colours, an empty one only a few."""
+    raw = subprocess.run(['adb', 'exec-out', 'screencap'], capture_output=True, timeout=60).stdout[16:]
+    seen = {}
+    for i in range(0, len(raw) - 4, 4): seen[raw[i:i + 3]] = seen.get(raw[i:i + 3], 0) + 1
+    top = sorted(seen.items(), key=lambda x: -x[1])[:5]
+    return len(seen), [(k.hex(), round(v * 400 / len(raw), 1)) for k, v in top]
 def tap(t): adb('shell', 'input', 'tap', str(t[1]), str(t[2])); time.sleep(1)
 def in_front(): return PKG in adb('shell', 'dumpsys activity activities | grep -E "ResumedActivity" || true')
 def start(): adb('shell', 'am', 'start', '-W', '-n', f'{PKG}/.MainActivity')
@@ -38,6 +45,7 @@ def step(name, fn):
     try: fn()
     except Exception as e:
         print('FAIL', name, '::', e); adb('shell', 'screencap', '-p', '/sdcard/f.png', check=False); adb('pull', '/sdcard/f.png', 'android-failure.png', check=False)
+        print('colours on screen:', colours())
         log = adb('logcat', '-d', '-b', 'main,system,crash,events', check=False).splitlines()
         print('\n'.join([l[:260] for l in log if PKG in l or 'FATAL' in l or ' F DEBUG' in l or 'lowmemorykiller' in l][-70:])); sys.exit(1)
     done += 1; print('PASS', name, flush=True)
@@ -46,7 +54,9 @@ def need(ok, why):
     if not ok: raise Exception(why)
 
 adb('install', '-r', sys.argv[1]); adb('logcat', '-c', check=False)
-print('WebView:', adb('shell', 'dumpsys webviewupdate | grep -m1 "Current WebView" || true').strip())
+# Google services restart on a fresh emulator, and Android then closes every app that was using them.
+adb('shell', 'pm', 'disable-user', '--user', '0', 'com.google.android.gms', check=False); time.sleep(3)
+print('WebView:', adb('shell', 'dumpsys webviewupdate | grep "Current WebView package" || true').strip())
 def opens(): start(); find('Sign in to continue')
 step('opens on the sign-in page', opens)
 def forms():
@@ -72,6 +82,8 @@ def offline():
     adb('shell', 'am', 'force-stop', PKG); adb('shell', 'svc', 'wifi', 'disable', check=False); adb('shell', 'svc', 'data', 'disable', check=False); time.sleep(2)
     start(); find('Sign in to continue'); adb('shell', 'svc', 'wifi', 'enable', check=False); adb('shell', 'svc', 'data', 'enable', check=False)
 step('opens without a connection', offline)
+def drawn(): n = colours(); print('    ', n); need(n[0] > 20, f'the page looks empty: {n}')
+step('the page is drawn', drawn)
 def light():
     for night in ['no', 'yes', 'no', 'yes']: adb('shell', 'cmd', 'uimode', 'night', night, check=False); time.sleep(3); find('Sign in to continue')
 step('survives switching between light and dark', light)
