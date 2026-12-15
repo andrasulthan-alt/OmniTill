@@ -1,0 +1,160 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+    paths-ignore: ['docs/**', '**/*.md']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref_type == 'branch' }}
+
+env:
+  RUST: 1.97.0
+  BINARYEN: version_123
+  BINARYEN_SHA256: e959f2170af4c20c552e9de3a0253704d6a9d2766e8fdb88e4d6ac4bae9388fe
+  POSTGREST: v12.2.3
+  POSTGREST_SHA256: 9f71269e61ac3a940281e93ff415760f5957e430e475ba4c3889f3ede7d5527c
+
+jobs:
+  app:
+    name: Rust app and tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Rust
+        run: |
+          rustup toolchain install "$RUST" --profile minimal --component rustfmt,clippy --target wasm32-unknown-unknown
+          rustup default "$RUST"
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+          key: rust-${{ env.RUST }}-${{ hashFiles('Cargo.lock') }}
+      - name: wasm-opt and PostgREST
+        run: |
+          get() { curl -fsSL --retry 5 --retry-all-errors "$1" -o "$2" && echo "$3  $2" | sha256sum -c -; }
+          get "https://github.com/WebAssembly/binaryen/releases/download/$BINARYEN/binaryen-$BINARYEN-x86_64-linux.tar.gz" /tmp/b.tgz "$BINARYEN_SHA256"
+          get "https://github.com/PostgREST/postgrest/releases/download/$POSTGREST/postgrest-$POSTGREST-linux-static-x64.tar.xz" /tmp/p.txz "$POSTGREST_SHA256"
+          mkdir -p ~/tools && tar xzf /tmp/b.tgz -C ~/tools --strip-components=2 "binaryen-$BINARYEN/bin/wasm-opt" && tar xJf /tmp/p.txz -C ~/tools
+          echo "$HOME/tools" >> "$GITHUB_PATH"
+      - name: Format and lints
+        run: |
+          cargo fmt --all --check
+          cargo clippy --locked --workspace --exclude omnitill-app --all-targets -- -D warnings
+          cargo clippy --locked -p omnitill-app --target wasm32-unknown-unknown -- -D warnings
+      - run: cargo test --locked
+      - run: cargo xtask build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: site
+          path: dist
+      - name: Browser and database tests
+        run: |
+          pip install --quiet playwright pillow
+          playwright install --with-deps chromium > /dev/null
+          bash test/run.sh
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: screenshots-of-failures
+          path: /tmp/omnitill-shots/shots/FAIL*
+
+  website:
+    name: Website
+    needs: app
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: site
+          path: dist
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+      - id: deploy
+        uses: actions/deploy-pages@v4
+
+  android:
+    name: Android APK
+    needs: app
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: site
+          path: dist
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Accept Android SDK licenses
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+
+      - name: Version
+        run: |
+          # The version is in Cargo.toml. 2.0.1 becomes version code 20001, so it goes up with every release.
+          V=$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' Cargo.toml)
+          if [[ "$GITHUB_REF" == refs/tags/* && "$GITHUB_REF_NAME" != "v$V" ]]; then
+            echo "::error::The tag is $GITHUB_REF_NAME but Cargo.toml says $V"; exit 1
+          fi
+          IFS=. read -r A B C <<< "$V"
+          echo "VERSION=$V" >> "$GITHUB_ENV"
+          echo "CODE=$(( A * 10000 + B * 100 + C ))" >> "$GITHUB_ENV"
+
+      - name: Signing key
+        env:
+          KEYSTORE: ${{ secrets.KEYSTORE }}
+        run: |
+          if [ -n "$KEYSTORE" ]; then
+            echo "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/release.p12"
+            echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/release.p12" >> "$GITHUB_ENV"
+          elif [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            echo "::error::A release needs the KEYSTORE secret, or installed apps could not be updated."; exit 1
+          else
+            echo "::warning::No KEYSTORE secret. This APK gets a throw-away key and cannot update a release build."
+          fi
+
+      - name: Build the APK
+        working-directory: android
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon assembleRelease -PappVersion="$VERSION" -PappVersionCode="$CODE"
+          mkdir -p ../out && cp app/build/outputs/apk/release/app-release.apk "../out/OmniTill-$VERSION.apk"
+          cd ../out && sha256sum *.apk | tee SHA256SUMS.txt && ls -l
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: OmniTill-apk
+          path: out
+
+      - name: Publish the release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --title "OmniTill $VERSION" --generate-notes
+          gh release upload "$GITHUB_REF_NAME" out/OmniTill-*.apk out/SHA256SUMS.txt --clobber
