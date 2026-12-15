@@ -183,7 +183,7 @@ jobs:
           target: ${{ matrix.target }}
           arch: x86_64
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
-          script: python3 test/android.py out/OmniTill-*.apk
+          script: pip install --quiet --break-system-packages websocket-client && python3 test/android.py out/OmniTill-*.apk
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -222,6 +222,7 @@ jobs:
           "$ANDROID_HOME/emulator/emulator" -avd seventeen -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot > emulator.log 2>&1 &
           timeout 900 bash -c 'adb wait-for-device; until [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d "\r")" = 1 ]; do sleep 3; done' || { tail -50 emulator.log; exit 1; }
           adb shell input keyevent 82
+          pip install --quiet --break-system-packages websocket-client
           python3 test/android.py out/OmniTill-*.apk
       - uses: actions/upload-artifact@v4
         if: always()
