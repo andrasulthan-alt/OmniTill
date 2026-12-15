@@ -25,10 +25,19 @@ impl Connection {
         if key.is_empty() || key.contains(char::is_whitespace) {
             return Err("Paste the anon (public) key.");
         }
-        if key.starts_with("sb_secret_") || jwt_role(key).as_deref() == Some("service_role") {
+        if key.starts_with("sb_secret_") || jwt_text(key, "role").as_deref() == Some("service_role") {
             return Err("That is a secret key. Never use it in an app. Use the anon (public) key.");
         }
         Ok(Connection { url: format!("{scheme}://{}", host.to_ascii_lowercase()), key: key.into() })
+    }
+
+    /// False when a sign-in was made at a different Supabase project, so it is of no use here.
+    pub fn issued(&self, access_token: &str) -> bool {
+        const CLOUD: &str = ".supabase.co";
+        let Some(issuer) = jwt_text(access_token, "iss") else { return true };
+        let issuer = issuer.split_once("://").map_or(issuer.as_str(), |(_, h)| h).split('/').next().unwrap_or_default();
+        // Projects with their own domain, or run at home, name themselves in other ways. Let the server judge those.
+        !(issuer.ends_with(CLOUD) && self.host().ends_with(CLOUD)) || issuer == self.host()
     }
 
     /// Address shown in Settings.
@@ -37,9 +46,10 @@ impl Connection {
     }
 }
 
-fn jwt_role(key: &str) -> Option<String> {
-    let body = base64(key.split('.').nth(1)?)?;
-    serde_json::from_slice::<serde_json::Value>(&body).ok()?.get("role")?.as_str().map(Into::into)
+/// One text field from the middle part of a token. Nothing is verified here; the server does that.
+fn jwt_text(token: &str, field: &str) -> Option<String> {
+    let body = base64(token.split('.').nth(1)?)?;
+    serde_json::from_slice::<serde_json::Value>(&body).ok()?.get(field)?.as_str().map(Into::into)
 }
 
 fn base64(s: &str) -> Option<Vec<u8>> {
@@ -76,6 +86,17 @@ mod tests {
         let c = Connection::check(" https://Abc.supabase.co/rest/v1/ ", ANON).unwrap();
         assert_eq!((c.url.as_str(), c.host()), ("https://abc.supabase.co", "abc.supabase.co"));
         assert!(Connection::check("http://127.0.0.1:54330", "sb_publishable_abc").is_ok());
+    }
+
+    #[test]
+    fn a_sign_in_belongs_to_one_project() {
+        // {"iss":"https://abc.supabase.co/auth/v1"}
+        let token = "x.eyJpc3MiOiJodHRwczovL2FiYy5zdXBhYmFzZS5jby9hdXRoL3YxIn0.x";
+        let at = |url: &str| Connection { url: url.into(), key: String::new() }.issued(token);
+        assert!(at("https://abc.supabase.co"));
+        assert!(!at("https://other.supabase.co"));
+        assert!(at("https://db.example.com"));
+        assert!(Connection::default().issued("not a token"));
     }
 
     #[test]

@@ -118,7 +118,7 @@ bash test/run.sh       # database and browser tests, see the top of the file for
 | `supabase` | Tables, security rules and functions. |
 | `test` | Browser and database tests, with a small stand-in for Supabase. |
 
-Every push to `main` is tested, published to GitHub Pages and built into an APK. A tag such as `v2.0.0` makes a release.
+Every push to `main` is tested, published to GitHub Pages and built into an APK that is tried out on Android 13, 14 and 16 emulators. A tag such as `v2.0.0` makes a release.
 
 ## Licence
 

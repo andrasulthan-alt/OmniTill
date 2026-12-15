@@ -55,8 +55,11 @@ with sync_playwright() as p:
 
     def sell_shows():
         goto('Sell'); pg.wait_for_selector('.product.has-img img.ph')
-        ok = pg.evaluate("[...document.querySelectorAll('.product.has-img img.ph')].every(i => i.complete && i.naturalWidth > 0)")
-        assert ok, 'image not loaded'; shot(pg, '41-sell-with-photo')
+        loaded = lambda: pg.evaluate("[...document.querySelectorAll('.product.has-img img.ph')].every(i => i.complete && i.naturalWidth > 0)")
+        for _ in range(30):
+            if loaded(): break
+            pg.wait_for_timeout(100)
+        assert loaded(), 'image not loaded'; shot(pg, '41-sell-with-photo')
         assert pg.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), 'page wider than screen'
     step('sell grid shows the photo', pg, sell_shows)
 

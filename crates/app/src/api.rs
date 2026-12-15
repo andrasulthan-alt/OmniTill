@@ -85,7 +85,7 @@ fn stored() -> Option<Session> {
 
 /// The sign-in kept on this device, if there is one.
 pub fn restore() -> bool {
-    let s = stored();
+    let s = stored().filter(|s| app().conn.with_untracked(|c| c.issued(&s.access_token)));
     let found = s.is_some();
     app().session.set(s);
     found

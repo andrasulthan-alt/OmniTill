@@ -1,0 +1,79 @@
+# Opens the real APK on an emulator and uses it like a person would: python3 test/android.py OmniTill.apk
+import re, subprocess, sys, time, xml.etree.ElementTree as ET
+
+PKG = 'app.omnitill'
+def adb(*a, check=True):
+    r = subprocess.run(['adb', *a], capture_output=True, text=True, timeout=120)
+    if check and r.returncode: raise Exception(f'adb {a}: {r.stdout}{r.stderr}')
+    return r.stdout
+def screen():
+    """Every visible text with the middle of its box."""
+    for _ in range(5):
+        adb('shell', 'uiautomator', 'dump', '/sdcard/w.xml', check=False)
+        try: root = ET.fromstring(adb('shell', 'cat', '/sdcard/w.xml', check=False))
+        except ET.ParseError: time.sleep(1); continue
+        out = []
+        for n in root.iter('node'):
+            t = n.get('text') or n.get('content-desc'); b = [int(x) for x in re.findall(r'\d+', n.get('bounds', ''))]
+            if t and len(b) == 4: out.append((t, (b[0] + b[2]) // 2, (b[1] + b[3]) // 2, n.get('class', ''), n.get('package')))
+        return out
+    return []
+def find(text, seconds=40):
+    end = time.time() + seconds
+    while time.time() < end:
+        s = screen()
+        for t in s:
+            if text.lower() in t[0].lower(): return t
+        for t in s:     # emulators sometimes complain about their own launcher
+            if t[0] in ('Wait', 'Close app') and any("isn't responding" in x[0] for x in s): tap(t)
+        time.sleep(1)
+    raise Exception(f'"{text}" is not on the screen. There is: {[t[0] for t in screen()][:25]}')
+def tap(t): adb('shell', 'input', 'tap', str(t[1]), str(t[2])); time.sleep(1)
+def in_front(): return PKG in adb('shell', 'dumpsys activity activities | grep -E "ResumedActivity" || true')
+def start(): adb('shell', 'am', 'start', '-W', '-n', f'{PKG}/.MainActivity')
+
+done = 0
+def step(name, fn):
+    global done
+    try: fn()
+    except Exception as e:
+        print('FAIL', name, '::', e); adb('shell', 'screencap', '-p', '/sdcard/f.png', check=False); adb('pull', '/sdcard/f.png', 'android-failure.png', check=False)
+        print(adb('logcat', '-d', '-s', 'AndroidRuntime:E', 'chromium:*', 'cr_*:E', check=False)[-4000:]); sys.exit(1)
+    done += 1; print('PASS', name, flush=True)
+
+def need(ok, why):
+    if not ok: raise Exception(why)
+
+adb('install', '-r', sys.argv[1]); adb('logcat', '-c', check=False)
+print('WebView:', adb('shell', 'dumpsys webviewupdate | grep -m1 "Current WebView" || true').strip())
+def opens(): start(); find('Sign in to continue')
+step('opens on the sign-in page', opens)
+def forms():
+    tap(find('Create account')); find('Your name', 10); tap(find('I have an account')); find('Sign in to continue', 10)
+    tap(find('Use another database')); find('Connect to your database', 10)
+step('buttons and pages work', forms)
+def refuses():
+    f = [t for t in screen() if 'EditText' in t[3]]; need(len(f) >= 1, f'no fields: {screen()}')
+    tap(f[0]); adb('shell', 'input', 'text', 'http://example.com'); adb('shell', 'input', 'keyevent', '61'); adb('shell', 'input', 'text', 'abc'); adb('shell', 'input', 'keyevent', '66')
+    find('Use the https:// address', 15)
+step('typing works and a wrong address is refused', refuses)
+def rotates():
+    adb('shell', 'settings', 'put', 'system', 'accelerometer_rotation', '0'); adb('shell', 'settings', 'put', 'system', 'user_rotation', '1'); time.sleep(3); find('Connect to your database')
+    adb('shell', 'settings', 'put', 'system', 'user_rotation', '0'); time.sleep(3); find('Connect to your database')
+step('turning the phone keeps the page', rotates)
+def back():
+    for _ in range(3):      # the first press may only close the keyboard
+        adb('shell', 'input', 'keyevent', '4'); time.sleep(2)
+        if not in_front(): break
+    need(not in_front(), 'still in front'); start(); time.sleep(1); need(in_front(), 'did not come back')
+step('back leaves the app, opening it again returns', back)
+def offline():
+    adb('shell', 'am', 'force-stop', PKG); adb('shell', 'svc', 'wifi', 'disable', check=False); adb('shell', 'svc', 'data', 'disable', check=False); time.sleep(2)
+    start(); find('Sign in to continue'); adb('shell', 'svc', 'wifi', 'enable', check=False); adb('shell', 'svc', 'data', 'enable', check=False)
+step('opens without a connection', offline)
+def light():
+    adb('shell', 'cmd', 'uimode', 'night', 'no', check=False); time.sleep(3); find('Sign in to continue'); adb('shell', 'cmd', 'uimode', 'night', 'yes', check=False); time.sleep(3); find('Sign in to continue')
+step('survives switching between light and dark', light)
+step('no crash', lambda: need(PKG not in adb('logcat', '-d', '-s', 'AndroidRuntime:E', check=False), 'crashed'))
+adb('shell', 'screencap', '-p', '/sdcard/o.png'); adb('pull', '/sdcard/o.png', 'android-screen.png')
+print(f'{done}/{done} passed')

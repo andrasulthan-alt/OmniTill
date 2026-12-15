@@ -13,6 +13,7 @@ const OWN_DB: &str = "ot.db";
 /// Where version 1 kept an address that was typed in.
 const OLD_DB: &str = "ot.cfg";
 const CART: &str = "ot.cart";
+const NO_SERVER: &str = "The database does not answer. Check the internet connection. A free Supabase project also goes to sleep after a week without use; its owner can wake it in the Supabase dashboard.";
 
 // ---- which database ---------------------------------------------------------------------
 
@@ -26,7 +27,8 @@ fn saved(key: &str) -> Option<Connection> {
 
 pub fn boot() {
     let a = app();
-    match saved(OWN_DB).or_else(built_in).or_else(|| saved(OLD_DB)) {
+    let typed_in_v1 = || saved(OLD_DB).filter(|c| !config::CLOSED.contains(&c.host()));
+    match saved(OWN_DB).or_else(typed_in_v1).or_else(built_in) {
         None => a.screen.set(Screen::Setup(String::new())),
         Some(c) => {
             a.conn.set(c);
@@ -46,17 +48,13 @@ async fn enter(fresh: bool) {
     let a = app();
     a.screen.set(Screen::Loading);
     let fatal = |m: String| app().screen.set(Screen::Fatal(m));
-    let p =
-        match api::load_profile().await {
-            Ok(Some(p)) => p,
-            Ok(None) => return fatal("Your account has no profile row. Run supabase/schema.sql in the Supabase SQL Editor, then sign out and sign in again.".into()),
-            Err(_) if a.session.with_untracked(Option::is_none) => return, // signed out meanwhile
-            Err(e) if e.is_offline() => return fatal(
-                "No connection to the server. Check the internet connection. If it keeps failing, open the Supabase dashboard: a free project is paused after a week without use."
-                    .into(),
-            ),
-            Err(e) => return fatal(format!("Could not read your profile: {e} If this is a new project, run supabase/schema.sql in the SQL Editor.")),
-        };
+    let p = match api::load_profile().await {
+        Ok(Some(p)) => p,
+        Ok(None) => return fatal("Your account has no profile row. Run supabase/schema.sql in the Supabase SQL Editor, then sign out and sign in again.".into()),
+        Err(_) if a.session.with_untracked(Option::is_none) => return, // signed out meanwhile
+        Err(e) if e.is_offline() => return fatal(NO_SERVER.into()),
+        Err(e) => return fatal(format!("Could not read your profile: {e} If this is a new project, run supabase/schema.sql in the SQL Editor.")),
+    };
     if !p.may_enter() {
         return a.screen.set(Screen::Pending);
     }
@@ -190,7 +188,7 @@ pub fn Setup(problem_text: String) -> impl IntoView {
                 {problem(err)}
                 <button class="btn primary block">"Connect"</button>
                 {built_in().map(|_| view! {
-                    <button type="button" class="link" on:click=move |_| { js::forget(OWN_DB); boot() }>"Go back to the built-in database"</button>
+                    <button type="button" class="link" on:click=move |_| { js::forget(OWN_DB); js::forget(OLD_DB); boot() }>"Go back to the built-in database"</button>
                 })}
             </form>
         </div>
@@ -211,6 +209,7 @@ pub fn SignIn(note: String) -> impl IntoView {
                 up.set(false);
                 err.set("Account created. Confirm your email, then sign in.".into());
             }
+            Err(e) if e.is_offline() => err.set(NO_SERVER.into()),
             Err(e) => err.set(e.to_string()),
         }
     };
