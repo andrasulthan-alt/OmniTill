@@ -97,6 +97,7 @@ The PIN guards a device that is left alone. Your account is guarded by its passw
   out. Reopening the app offline after an hour asked for the password.
 - Security: any signed-in account could write false lines in the audit log through the API. Migration 003 stops that.
 - The Android app has no libraries in it any more, follows the light or dark look, and its back button closes a dialog first.
+- 2.0.1 runs on Android 10 and newer even when the phone never got a newer Android System WebView.
 
 ## Build it
 
@@ -118,7 +119,7 @@ bash test/run.sh       # database and browser tests, see the top of the file for
 | `supabase` | Tables, security rules and functions. |
 | `test` | Browser and database tests, with a small stand-in for Supabase. |
 
-Every push to `main` is tested, published to GitHub Pages and built into an APK that is tried out on Android 13, 14 and 16 emulators. A tag such as `v2.0.0` makes a release.
+Every push to `main` is tested, published to GitHub Pages and built into an APK that is tried out on emulators with Android 10, 11, 12, 13, 14 and 16. A tag such as `v2.0.0` makes a release.
 
 ## Licence
 

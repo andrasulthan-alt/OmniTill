@@ -65,4 +65,5 @@ cd android
 - Adds what a WebView lacks: saving a CSV file, printing a receipt, picking one photo without a storage permission.
 - Asks the app first when the back button is pressed, so an open dialog closes instead of the page.
 
-It uses no libraries. It runs on Android 8 and later with an up-to-date Android System WebView.
+It uses no libraries. It runs on Android 10 and later, also with the Android System WebView the phone came with
+(version 74 or newer). Android 8 and 9 need an updated one.

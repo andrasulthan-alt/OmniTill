@@ -4,6 +4,8 @@ import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.content.ContentValues;
 import android.content.Intent;
+import android.content.pm.PackageInfo;
+import android.content.res.Configuration;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
@@ -26,9 +28,11 @@ import android.webkit.WebViewClient;
 import android.widget.Toast;
 
 import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.Collections;
@@ -102,10 +106,33 @@ public final class MainActivity extends Activity {
             try {
                 if (path.startsWith("/assets/")) {
                     String type = type(path);
-                    return new WebResourceResponse(type, type.startsWith("text/") ? "utf-8" : null, getAssets().open(path.substring(8)));
+                    InputStream file = getAssets().open(path.substring(8));
+                    if ("text/html".equals(type) && oldEngine()) file = forOldEngine(file);
+                    return new WebResourceResponse(type, type.startsWith("text/") ? "utf-8" : null, file);
                 }
             } catch (IOException e) { /* no such file */ }
             return new WebResourceResponse("text/plain", "utf-8", 404, "Not found", Collections.emptyMap(), new ByteArrayInputStream(new byte[0]));
+        }
+
+        /** Engines before version 97 know only one word that lets a page run WebAssembly. */
+        private boolean oldEngine() {
+            PackageInfo engine = WebView.getCurrentWebViewPackage();
+            String version = engine == null || engine.versionName == null ? "" : engine.versionName;
+            try {
+                return Integer.parseInt(version.split("\\.")[0]) < 97;
+            } catch (NumberFormatException e) {
+                return true;
+            }
+        }
+
+        private InputStream forOldEngine(InputStream file) throws IOException {
+            ByteArrayOutputStream all = new ByteArrayOutputStream();
+            try (InputStream in = file) {
+                byte[] part = new byte[8192];
+                for (int n; (n = in.read(part)) > 0; ) all.write(part, 0, n);
+            }
+            String page = all.toString("UTF-8").replace("'wasm-unsafe-eval'", "'wasm-unsafe-eval' 'unsafe-eval'");
+            return new ByteArrayInputStream(page.getBytes(StandardCharsets.UTF_8));
         }
 
         private String type(String path) {
@@ -217,6 +244,12 @@ public final class MainActivity extends Activity {
                 String job = getString(R.string.app_name) + " receipt";
                 if (pm != null) pm.print(job, web.createPrintDocumentAdapter(job), new PrintAttributes.Builder().build());
             });
+        }
+
+        /** Whether the phone itself is set to dark. */
+        @JavascriptInterface
+        public boolean night() {
+            return (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
         }
 
         /** The bars at the top and bottom follow the look chosen in the app. */

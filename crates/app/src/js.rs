@@ -92,8 +92,11 @@ fn options(pairs: &[(&str, JsValue)]) -> JsValue {
 fn number(key: String, locale: &str, opts: &[(&str, JsValue)], v: Dec) -> String {
     NUMBERS.with_borrow_mut(|m| {
         if !m.contains_key(&key) {
-            let opts = options(opts);
-            let Ok(f) = NumberFormat::new(locale, &opts).or_else(|_| NumberFormat::new("en-US", &opts)) else { return v.to_string() };
+            // Browsers before 2020 do not know the short currency sign and refuse everything because of it.
+            let older: Vec<_> = opts.iter().filter(|o| o.0 != "currencyDisplay").cloned().collect();
+            let (opts, older) = (options(opts), options(&older));
+            let made = NumberFormat::new(locale, &opts).or_else(|_| NumberFormat::new(locale, &older)).or_else(|_| NumberFormat::new("en-US", &older));
+            let Ok(f) = made else { return v.to_string() };
             m.insert(key.clone(), f);
         }
         m[&key].format(v.to_f64())

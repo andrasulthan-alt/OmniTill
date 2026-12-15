@@ -20,9 +20,14 @@ fn theme() -> Option<&'static str> {
     }
 }
 
+/// Android says it itself, because the browser part of Android 10 to 12 always answers "light".
+fn phone_theme() -> Option<&'static str> {
+    js::android("night", &[]).map(|night| if night.is_truthy() { "dark" } else { "light" })
+}
+
 pub fn apply_theme() {
     let Some(root) = js::doc().document_element() else { return };
-    let t = theme();
+    let t = theme().or_else(phone_theme);
     let _ = match t {
         Some(t) => root.set_attribute("data-theme", t),
         None => root.remove_attribute("data-theme"),

@@ -1,7 +1,9 @@
 //! Builds the website into `dist/`:  cargo xtask build
 //!
-//! Rust -> WebAssembly -> browser glue -> smaller WebAssembly (when `wasm-opt` is installed), next to
-//! the page, styles, fonts and icons from `web/`. The same folder goes to GitHub Pages and into the APK.
+//! Rust -> WebAssembly -> browser glue -> smaller, older WebAssembly (needs `wasm-opt`), next to the page,
+//! styles, fonts and icons from `web/`. The same folder goes to GitHub Pages and into the APK.
+//!
+//! "Older", because Android 10 came with a browser engine from 2019 and not every phone ever got a newer one.
 
 use std::error::Error;
 use std::path::{Path, PathBuf};
@@ -32,14 +34,20 @@ fn build() -> Res<()> {
         fs::remove_dir_all(&dist)?;
     }
     copy(&root.join("web"), &dist)?;
-    wasm_bindgen_cli_support::Bindgen::new()
-        .input_path(target.join("wasm32-unknown-unknown/release/omnitill-app.wasm"))
-        .out_name("omnitill")
-        .web(true)?
-        .omit_default_module_path(false)
-        .typescript(false)
-        .generate(&dist)?;
+    // The standard library says it was made for newer engines. Without that claim, the glue uses nothing newer either.
+    let plain = target.join("omnitill-plain.wasm");
+    fs::write(&plain, claim_nothing(&fs::read(target.join("wasm32-unknown-unknown/release/omnitill-app.wasm"))?)?)?;
+    wasm_bindgen_cli_support::Bindgen::new().input_path(&plain).out_name("omnitill").web(true)?.omit_default_module_path(false).typescript(false).generate(&dist)?;
     optimise(&dist.join("omnitill_bg.wasm"))?;
+
+    // One line of the glue is too new for that engine, and it would refuse the whole file because of it.
+    let glue = fs::read_to_string(dist.join("omnitill.js"))?
+        .replace(".exec(toStringOutput)?.[1]", ".exec(toStringOutput) || [])[1]")
+        .replace("const className = /", "const className = (/");
+    if let Some(line) = glue.lines().find(|l| l.contains("?.") || l.contains("??") || l.contains("||=")) {
+        return Err(format!("the glue has syntax that Android 10 does not know: {}", line.trim()).into());
+    }
+    fs::write(dist.join("omnitill.js"), glue)?;
 
     // The service worker gets the exact list of files and a version made from their contents,
     // so every change reaches installed apps and nobody has to remember to raise a number.
@@ -63,18 +71,56 @@ fn build() -> Res<()> {
     Ok(())
 }
 
+/// Rewrites what engines from 2019 lack into older instructions, and makes the file smaller.
 fn optimise(wasm: &Path) -> Res<()> {
     let tool = env::var("WASM_OPT").unwrap_or_else(|_| "wasm-opt".into());
-    let features = ["bulk-memory", "nontrapping-float-to-int", "reference-types", "multivalue", "sign-ext", "mutable-globals"];
-    let run = Command::new(tool).arg("-Oz").args(features.map(|f| format!("--enable-{f}"))).arg(wasm).arg("-o").arg(wasm).status();
+    let newer = ["--enable-bulk-memory", "--enable-nontrapping-float-to-int", "--enable-sign-ext", "--enable-mutable-globals"];
+    let lower = ["--llvm-memory-copy-fill-lowering", "--llvm-nontrapping-fptoint-lowering", "--signext-lowering"];
+    let run = Command::new(&tool).args(newer).args(lower).arg(wasm).arg("-o").arg(wasm).status();
     match run {
-        Ok(s) if s.success() => Ok(()),
-        Ok(_) => Err("wasm-opt failed".into()),
+        Ok(s) if s.success() => {}
+        Ok(_) => return Err("wasm-opt failed".into()),
         Err(_) => {
-            eprintln!("note: wasm-opt is not installed, so the WebAssembly is larger than it could be");
-            Ok(())
+            eprintln!("note: wasm-opt is not installed, so the app is larger and does not start on older phones");
+            return Ok(());
         }
     }
+    // Reading it again with everything newer switched off proves that nothing newer is left.
+    let ok = Command::new(tool).args(["-mvp", "--enable-mutable-globals", "-Oz"]).arg(wasm).arg("-o").arg(wasm).status()?;
+    if ok.success() { Ok(()) } else { Err("the WebAssembly is too new for Android 10".into()) }
+}
+
+/// The same module with an empty list of the features it uses.
+fn claim_nothing(wasm: &[u8]) -> Res<Vec<u8>> {
+    const NAME: &[u8] = b"target_features";
+    let (head, mut rest) = wasm.split_at_checked(8).ok_or("not WebAssembly")?;
+    let mut out = head.to_vec();
+    while let [id, body @ ..] = rest {
+        let (size, body) = number(body)?;
+        let (section, next) = body.split_at_checked(size).ok_or("a section is cut off")?;
+        let named = *id == 0 && number(section).is_ok_and(|(n, s)| s.get(..n) == Some(NAME));
+        if named {
+            out.extend([0, NAME.len() as u8 + 2, NAME.len() as u8]);
+            out.extend_from_slice(NAME);
+            out.push(0);
+        } else {
+            out.extend_from_slice(&rest[..rest.len() - next.len()]);
+        }
+        rest = next;
+    }
+    Ok(out)
+}
+
+/// A number the way WebAssembly writes it: seven bits a byte, the lowest first.
+fn number(bytes: &[u8]) -> Res<(usize, &[u8])> {
+    let mut n = 0;
+    for (i, b) in bytes.iter().enumerate().take(5) {
+        n |= usize::from(b & 0x7f) << (7 * i);
+        if b & 0x80 == 0 {
+            return Ok((n, &bytes[i + 1..]));
+        }
+    }
+    Err("a number is cut off".into())
 }
 
 fn copy(from: &Path, to: &Path) -> Res<()> {
