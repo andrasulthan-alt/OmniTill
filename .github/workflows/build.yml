@@ -157,7 +157,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        api: [33, 34, 36]
+        api: [29, 30, 31, 33, 34, 36]   # Android 10, 11, 12, 13, 14, 16
         target: [google_apis]
         include:
           - { api: 34, target: default }   # without Google services
