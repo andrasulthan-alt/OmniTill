@@ -58,6 +58,7 @@ public final class MainActivity extends Activity {
         if (Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(false); // no preview of sales in the list of recent apps
         web = new WebView(this);
         web.setBackgroundColor(Color.TRANSPARENT); // the window colour shows until the first page is drawn
+        web.setDefaultFocusHighlightEnabled(false); // or Android 10 to 12 turn the whole page grey once a keyboard or scanner is used
         setContentView(web);
 
         WebSettings s = web.getSettings();
