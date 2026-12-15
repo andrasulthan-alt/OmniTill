@@ -1,0 +1,10 @@
+[package]
+name = "omnitill-core"
+description = "The rules of the till: money, orders, the offline queue, the PIN lock. No browser code."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"

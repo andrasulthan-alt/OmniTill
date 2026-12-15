@@ -1,0 +1,29 @@
+[package]
+name = "omnitill-app"
+description = "The screens of OmniTill, compiled to WebAssembly"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+omnitill-core = { path = "../core" }
+leptos = { version = "0.8", default-features = false, features = ["csr"] }
+wasm-bindgen = "=0.2.130"
+wasm-bindgen-futures = "0.4"
+js-sys = "0.3"
+futures = { version = "0.3", default-features = false, features = ["std"] }
+gloo-timers = { version = "0.3", features = ["futures"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+send_wrapper = "0.6"
+
+[dependencies.web-sys]
+version = "0.3"
+features = [
+  "AbortController", "AbortSignal", "CryptoKey", "Pbkdf2Params", "SubtleCrypto", "Blob", "BlobPropertyBag", "CanvasRenderingContext2d", "CloseEvent", "Crypto", "CssStyleDeclaration",
+  "Document", "DomStringList", "Element", "Event", "EventTarget", "File", "FileList", "Headers", "History",
+  "HtmlAnchorElement", "HtmlCanvasElement", "HtmlElement", "HtmlImageElement", "HtmlInputElement", "HtmlSelectElement", "HtmlTextAreaElement",
+  "IdbDatabase", "IdbFactory", "IdbObjectStore", "IdbObjectStoreParameters", "IdbOpenDbRequest", "IdbRequest", "IdbTransaction", "IdbTransactionMode",
+  "ImageBitmap", "ImageBitmapOptions", "ImageOrientation", "KeyboardEvent", "Location", "MediaQueryList", "MessageEvent", "MouseEvent", "Navigator", "Node",
+  "Request", "RequestInit", "Response", "ServiceWorker", "ServiceWorkerContainer", "ServiceWorkerRegistration", "Storage", "Url", "VisibilityState", "WebSocket", "Window",
+]

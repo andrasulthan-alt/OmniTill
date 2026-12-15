@@ -21,3 +21,8 @@ create table if not exists storage.objects (id uuid primary key default gen_rand
 alter table storage.objects enable row level security;
 grant usage on schema storage to authenticated;
 grant select, insert, update, delete on storage.objects to authenticated;
+
+-- Supabase gives signed-in and anonymous users the right to call every function made later. Do the same here,
+-- so a missing "revoke" in the schema shows up in the tests.
+alter default privileges in schema public grant execute on functions to anon, authenticated;
+alter default privileges in schema public grant all on tables to anon, authenticated;

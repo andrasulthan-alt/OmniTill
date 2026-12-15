@@ -29,7 +29,7 @@ with sync_playwright() as p:
     pg = ctx.new_page(); pg.set_default_timeout(8000)
     pg.on('console', lambda m: errs.append(m.text[:200]) if m.type == 'error' and 'WebSocket' not in m.text and 'frame-ancestors' not in m.text else None)
     pg.on('pageerror', lambda e: errs.append('pageerror ' + str(e)[:200]))
-    pg.goto(URL); pg.wait_for_selector('text=Connect to your database')
+    pg.goto(URL); pg.click('text=Use another database'); pg.wait_for_selector('text=Connect to your database')
     pg.fill('input[type=url]', URL); pg.fill('input[placeholder="anon / publishable key"]', ANON); pg.click('button:has-text("Connect")')
     pg.wait_for_selector('text=Sign in to continue')
     pg.click('button:has-text("Create account")'); pg.fill('input[autocomplete=name]', 'Owner'); pg.fill('input[type=email]', 'owner@t.io'); pg.fill('input[type=password]', 'password123')
@@ -123,3 +123,4 @@ with sync_playwright() as p:
     b.close()
 
 print('\n%d/%d passed' % (sum(1 for r in results if r[0] == 'PASS'), len(results)))
+raise SystemExit(any(r[0] != 'PASS' for r in results))

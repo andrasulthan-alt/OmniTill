@@ -1,6 +1,6 @@
 # OmniTill for Android
 
-A small native shell around the OmniTill website. The website is bundled inside the APK and served from a private
+The Android app is one Java class around the Rust app. The Rust app is bundled inside the APK and served from a private
 https address, so the app opens instantly, works offline, and does not need Chrome. Sales still go straight to your own
 Supabase project. The app has only the internet permission, no analytics and no ads, and Android backup is switched off.
 
@@ -42,8 +42,8 @@ app. You create that key once and keep it forever.
 4. **Back up `omnitill-release.p12` and its password** somewhere safe and offline (a USB stick). Never commit it to the repository
    and never paste it in a chat. If you lose it, users must uninstall before they can install a build signed with a new key.
 
-5. Publish a release: push a tag such as `v1.0.0`, or run **Actions, Android APK, Run workflow**. The workflow builds,
-   signs, and attaches the APK to the release.
+5. Publish a release: set the version in `Cargo.toml`, then create a release on GitHub with the matching tag, such as `v2.0.0`.
+   The workflow builds, signs and attaches the APK.
 
 Without the secrets the workflow still builds an APK, signed with a throwaway debug key. It installs fine for testing but
 cannot be updated by a properly signed build.
@@ -51,14 +51,18 @@ cannot be updated by a properly signed build.
 ## Build locally
 
 ```bash
+cargo xtask build
 cd android
 ./gradlew assembleRelease     # needs JDK 17 and the Android SDK
 ```
 
-## What the shell does
+## What the Java class does
 
-- Serves the bundled website from `https://appassets.androidplatform.net/` (a secure origin, so the PIN lock's cryptography works).
+- Serves the bundled app from `https://appassets.androidplatform.net/`, a secure address, so the PIN lock's cryptography works.
 - Opens any other link in your browser instead of inside the till.
 - Blocks file access, cleartext traffic and mixed content.
-- Hides the sales screen in the recent-apps list (Android 13 and later).
-- Adds two things a WebView lacks: saving a CSV export to Downloads and printing a receipt.
+- Hides the sales screen in the list of recent apps (Android 13 and later).
+- Adds what a WebView lacks: saving a CSV file, printing a receipt, picking one photo without a storage permission.
+- Asks the app first when the back button is pressed, so an open dialog closes instead of the page.
+
+It uses no libraries. It runs on Android 8 and later with an up-to-date Android System WebView.

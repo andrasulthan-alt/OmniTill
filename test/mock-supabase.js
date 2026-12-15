@@ -4,7 +4,7 @@ const http = require('http'), fs = require('fs'), path = require('path'), crypto
 const { Client } = require(process.env.PG_MODULE || 'pg');
 const SECRET = 'test-secret-test-secret-test-secret-1234';
 const PORT = +process.env.PORT || 54330, REST = +process.env.REST_PORT || 54331;
-const APP = path.resolve(process.env.APP_DIR || path.join(__dirname, '..', 'app'));
+const APP = path.resolve(process.env.APP_DIR || path.join(__dirname, '..', 'dist'));
 const b64 = (b) => Buffer.from(b).toString('base64url');
 const sign = (p) => { const h = b64(JSON.stringify({ alg: 'HS256', typ: 'JWT' })), pl = b64(JSON.stringify(p));
   return `${h}.${pl}.${crypto.createHmac('sha256', SECRET).update(h + '.' + pl).digest('base64url')}`; };
@@ -21,7 +21,7 @@ function session(u) {
     user: { id: u.id, aud: 'authenticated', role: 'authenticated', email: u.email, app_metadata: {}, user_metadata: u.meta || {}, created_at: new Date().toISOString() } };
 }
 const body = (req) => new Promise((r) => { const c = []; req.on('data', (d) => c.push(d)); req.on('end', () => r(Buffer.concat(c))); });
-const mime = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json', '.json': 'application/json' };
+const mime = { '.html': 'text/html', '.wasm': 'application/wasm', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json', '.json': 'application/json' };
 http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
   const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*', 'access-control-expose-headers': '*' };

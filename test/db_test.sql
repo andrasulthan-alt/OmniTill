@@ -87,7 +87,11 @@ select 'T30 checkout ok' t, booking_check_out((select id from bookings where gue
 select 'T31 checkout twice -> already' t, booking_check_out((select id from bookings where guest_name='Ana'),'cash',null)->>'already' r;
 select 'T32 closed booking cannot be edited' t;
 update bookings set note='x' where guest_name='Ana';
-select 'T33 close shift' t, close_shift(100000)->>'orders' r;
+select 'T33 close shift: orders, cash from the room bill, expected' t, (select (x->>'orders')||','||(x->>'room_cash')||','||(x->>'expected') from close_shift(100000) x) r;
+select 'T33b cashier cannot write the audit log' t;
+select audit('forged','x');
+select 'T33c cashier cannot move room cash' t;
+update bookings set checkout_cash=1;
 reset role;
 select 'T34 room dirty after checkout' t, housekeeping r from rooms;
 

@@ -1,0 +1,67 @@
+T01 first user admin, rest pending|admin,pending,pending,pending
+T02 open shift|100000.00
+T03 open shift twice returns same|1
+T04 checkout|{"id": "ID", "no": "R-1", "paid": 100000, "total": 69300, "change": 30700, "already": false, "created_at": "TIME"}
+T05 idempotent repeat -> already|true
+T06 stock after 1 sale (beans 964, milk 100)|Beans=964.000,Milk=100.000
+T07 sales rows (1), items (1)|1,1
+T08 total=60000+5%+10% => 69300|69300.00
+T09 receipt no collision gets new no|NO
+T10 cash short is rejected
+ERROR:  Cash received (1) is less than the total (23100)
+T11 rejected sale left nothing|0
+T12 bad qty rejected
+ERROR:  Invalid quantity
+T13 room charge w/o guest rejected
+ERROR:  Room charge needs a guest who is currently checked in
+T14 oversell allowed (stock goes negative)
+1732500
+T15 cashier cannot void
+ERROR:  Only a manager or admin can void a sale
+T16 cashier cannot adjust stock
+ERROR:  Only a manager or admin can change stock
+T17 cashier cannot write sales directly
+ERROR:  permission denied for table sales
+T18 cashier cannot update stock directly
+T19 cashier cannot read audit/reports
+0
+ERROR:  Only a manager or admin can view reports
+T20 cashier cannot change own role
+T20b role still cashier|cashier
+T21 booking|reserved
+T22 overlapping booking rejected
+ERROR:  Room 101 is already booked for these dates
+T23 back-to-back (check-in = other check-out) allowed|reserved
+T24 over capacity rejected
+ERROR:  Room 101 fits 2 guests at most
+T25 direct status change rejected
+T26 check in|checked_in
+T27 room charge sale|46200
+T28 folio|{"due": 1346200.00, "rate": 500000.00, "total": 1546200.00, "nights": 3, "charges": [{"at": "TIME", "id": "ID", "no": "NO", "total": 46200.00}], "deposit": 200000.00, "booking_id": "ID", "room_total": 1500000.00, "charges_total": 46200.00}
+T29 checkout underpaid rejected
+ERROR:  The guest still owes 1346200.00 (received 1)
+T30 checkout ok|1346200.00
+T31 checkout twice -> already|true
+T32 closed booking cannot be edited
+T33 close shift: orders, cash from the room bill, expected|4,1346200.00,1515500.00
+T33b cashier cannot write the audit log
+ERROR:  permission denied for function audit
+T33c cashier cannot move room cash
+T34 room dirty after checkout|dirty
+T35 manager adjust stock (count to 500)|500.000
+T36 void restores stock
+
+T37 beans after: 500 + 900 back|1400.000
+T38 void twice is harmless
+
+T39 report works for manager|{"tax": 12600.00, "total": 138600.00, "orders": 3, "service": 6000.00, "discount": 0.00, "subtotal": 120000.00}
+T40 manager cannot change roles
+T41 manager cannot edit business
+T42 pending sees no products|0
+T43 pending cannot checkout
+ERROR:  Not allowed
+T44 anon blocked
+ERROR:  permission denied for table products
+T45 cannot demote last admin
+ERROR:  At least one active admin is required
+T46 audit has rows|t

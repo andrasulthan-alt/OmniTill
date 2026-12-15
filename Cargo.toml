@@ -1,0 +1,21 @@
+[workspace]
+resolver = "3"
+members = ["crates/core", "crates/app", "crates/xtask"]
+default-members = ["crates/core"]
+
+[workspace.package]
+version = "2.0.0"
+edition = "2024"
+license = "MIT"
+repository = "https://github.com/andrasulthan-alt/OmniTill"
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = "debuginfo"
+
+# The build tool itself only needs to compile quickly.
+[profile.release.package.xtask]
+opt-level = 1

@@ -1,112 +1,126 @@
 # OmniTill
 
-A point of sale for cafes and small hotels, built as a website and an Android app.
-It works offline, syncs between devices in real time, and keeps your data in **your own** Supabase project.
+A till for cafes and small hotels. It runs in the browser and on Android, keeps selling when the internet is down,
+and stores everything in a Supabase project that belongs to you.
 
-- **Cafe till:** menu, cart, discounts, tax and service charge, cash/QRIS/card/transfer, printable receipts, shifts with cash count.
-- **Hotel:** rooms, reservations, check-in and check-out, room charges from the till, folio billing, housekeeping states. The database makes double-booking impossible.
-- **Photos:** a photo for each menu item and room. Photos are shrunk on the device (640 px WebP, location data dropped) and kept in your Supabase Storage. Only managers can change them.
-- **Stock:** ingredients with recipes. Every sale takes stock out automatically, atomically, with a full movement history. A paid sale is never refused for low stock.
-- **Reports:** revenue, cost of goods, expenses, profit, top items, payment methods, CSV export.
-- **Offline first:** sales are saved on the device and uploaded when the connection returns. Each sale has an ID made on the device, so a retry can never create a duplicate.
-- **Security:** Row Level Security per role, device PIN lock with a scrambled keypad, duress PIN, audit log, strict Content Security Policy, no secrets in the code.
-- **Design:** Nothing OS style. Monochrome, one red accent, dot-matrix type, thin line icons. No UI framework.
+**[Open the web app](https://andrasulthan-alt.github.io/OmniTill/)** · **[Download the Android app](https://github.com/andrasulthan-alt/OmniTill/releases/latest)** · [Komi Store](https://github-store.org/app?repo=andrasulthan-alt/OmniTill)
 
-OmniTill is a ground-up rewrite of the earlier SENJA POS (Firebase). It no longer uses Firebase or any Google service.
+> **New in 2.0:** the app is now written in Rust. You can close a shift and see whether the cash adds up, extend a guest's stay,
+> and an open order is still there after you switch screens or restart. [What changed](#what-changed-in-20)
 
-## Roles
+<p>
+  <img src="docs/screenshots/01-sell.png" width="19%" alt="Menu on a phone">
+  <img src="docs/screenshots/02-order.png" width="19%" alt="An open order">
+  <img src="docs/screenshots/03-payment.png" width="19%" alt="Taking payment">
+  <img src="docs/screenshots/04-receipt.png" width="19%" alt="Receipt">
+  <img src="docs/screenshots/05-hotel.png" width="19%" alt="Hotel rooms">
+</p>
+<p>
+  <img src="docs/screenshots/06-room-bill.png" width="19%" alt="A guest's bill">
+  <img src="docs/screenshots/07-stock.png" width="19%" alt="Ingredient stock">
+  <img src="docs/screenshots/08-reports.png" width="19%" alt="Reports">
+  <img src="docs/screenshots/09-shift.png" width="19%" alt="A closed shift">
+  <img src="docs/screenshots/10-lock.png" width="19%" alt="PIN lock">
+</p>
 
-| Role | Can do |
+<details><summary>On a computer</summary>
+
+![Selling on a computer](docs/screenshots/11-desktop-sell.png)
+![Reports in the light look](docs/screenshots/12-desktop-reports.png)
+
+</details>
+
+## What it does
+
+**Cafe.** Menu with photos, discounts, tax and service charge. Cash, QRIS, card and transfer. Receipts to print.
+Each cashier opens a shift with the cash in the drawer and counts it again at the end.
+
+**Hotel.** Rooms, reservations, check-in and check-out. Food and services go on the room bill. The database refuses to book a
+room twice for the same night.
+
+**Stock.** Give a menu item a recipe and every sale takes the ingredients out of stock. A paid sale is never refused because
+stock ran out; the number goes negative and you see it.
+
+**Reports.** Revenue, cost of goods, expenses, profit, best sellers, payment methods, and a CSV file of every sale.
+
+**Offline.** A sale is written to the device first and sent when there is a connection. Each sale gets its id on the device, so
+sending it twice cannot charge twice. The menu, rooms and current bookings stay readable.
+
+**Several devices.** A price changed on one till appears on the others within a second or so.
+
+## Who can do what
+
+| Role | |
 | --- | --- |
-| Pending | Nothing. New accounts wait for approval. |
-| Cashier | Sell, open and close own shift, hotel bookings and room charges, see own sales. |
-| Manager | Everything a cashier can, plus menu, stock, reports, expenses, voids, all sales. |
-| Admin | Everything, plus staff roles, business settings and the audit log. |
+| Pending | Nothing yet. Every new account starts here, except the first one, which becomes the admin. |
+| Cashier | Sell, run their own shift, handle bookings, see their own sales. |
+| Manager | Also the menu, stock, reports, expenses, changing bookings, voiding sales. |
+| Admin | Also staff roles, business settings and the audit log. |
 
-The first account that signs up becomes the admin. Everyone after that starts as Pending until an admin approves them under **Staff**.
+These rules are enforced by the database, not only by the screens.
 
-## Setup (about 10 minutes)
+## Set up your own
 
-You need a free [Supabase](https://supabase.com) account. Creating the account and the project must be done by you.
+The published app opens on the author's database. To use your own, make a free [Supabase](https://supabase.com) project, then:
 
-1. **Create a project** at supabase.com. Pick a region close to your business and save the database password somewhere safe.
-2. **Turn off email confirmation** (recommended for a small business): Authentication, Sign In / Providers, Email, switch off *Confirm email*. If you leave it on, new staff must confirm their email before they can sign in.
-3. **Create the tables:** open SQL Editor, New query, paste the whole of [`supabase/schema.sql`](supabase/schema.sql), press Run. It is safe to run again after updates. It also creates the `images` storage bucket for photos.
-   Already set up from an older version? Run [`supabase/migrations/002_images.sql`](supabase/migrations/002_images.sql) once to add photos.
-4. **Optional sample data:** paste [`supabase/seed.sql`](supabase/seed.sql) and run it to get a sample cafe menu, ingredients, recipes and six hotel rooms. Skip this for a real launch and add your own menu in the app.
-5. **Copy two values:** Project settings, API. Take the **Project URL** and the **anon (public) key**. Never use the `service_role` key anywhere in this app.
-6. **Open the app,** paste the URL and key on the first screen, create your account. You are the admin.
-7. **Realtime (optional but nice):** Database, Replication. The schema already adds the tables to the `supabase_realtime` publication. If a device does not update by itself, it still catches up every 30 seconds.
+1. In **SQL Editor**, paste all of [`supabase/schema.sql`](supabase/schema.sql) and run it.
+2. If you want a sample menu and rooms, run [`supabase/seed.sql`](supabase/seed.sql) too.
+3. In **Authentication, Sign In / Providers, Email**, turn off *Confirm email*, or each new staff member has to confirm by email first.
+4. In **Project settings, API**, copy the Project URL and the anon (public) key. Never use the `service_role` key here.
+5. In OmniTill, tap **Use another database** on the sign-in page, paste both, and create your account. You are the admin.
 
-To ship the app pre-connected for your staff, put the two values into [`app/js/config.js`](app/js/config.js) before publishing. Both values are public by design. Row Level Security is what protects the data.
+To give your staff an app that is already connected, put the two values in [`crates/app/src/config.rs`](crates/app/src/config.rs)
+and build your own copy. Both are public by design; the security rules in the database protect the data.
 
-## Use it
+A free Supabase project goes to sleep after a week without use. Open its dashboard to wake it.
 
-### Website (GitHub Pages)
+**Coming from 1.x?** Run [`supabase/migrations/003_shift_cash_and_function_rights.sql`](supabase/migrations/003_shift_cash_and_function_rights.sql)
+once. It closes a security gap (see below) and counts cash from room bills when a shift is closed. The app works without it,
+but run it soon. Installed apps update in place and keep the sign-in, the PIN and sales that were not sent yet.
 
-The `app/` folder is a static site. The included workflow publishes it to GitHub Pages on every push to `main`.
-Enable it once: repository Settings, Pages, Source: **GitHub Actions**.
+## The PIN
 
-### Android app
+A PIN locks the till when nobody touches it. Only a salted PBKDF2 hash is stored, on the device. Wrong tries make you wait longer
+each time, and after twelve the device signs out and clears its copies. You can set a second, duress PIN that does the same at
+once without saying so. Sales that were not sent yet always stay. Changing or removing the PIN asks for the current one.
 
-The included workflow builds a signed APK (a Trusted Web Activity wrapper around the website) and attaches it to a GitHub Release.
-See [`android/README.md`](android/README.md) for the one-time signing key setup. Install the APK from the Releases page, or add the repository to
-[Obtainium](https://github.com/ImranR98/Obtainium) to get updates automatically.
+The PIN guards a device that is left alone. Your account is guarded by its password.
 
-### Install as an app from the browser
+## What changed in 2.0
 
-Open the site in Chrome, Edge or Safari and choose *Install app* or *Add to Home Screen*.
+- All screens, the Supabase client, the offline queue and the live updates are Rust, compiled to WebAssembly. supabase-js is gone.
+  What is left of JavaScript starts the app and keeps it available offline, because browsers only accept JavaScript there.
+- Money is calculated with exact decimals. 20,000 random orders gave the same totals as PostgreSQL.
+- New: closing a shift, changing a booking, editing a room, ingredients can be brought back after hiding.
+- Fixed: an open order vanished when you opened another screen. A CSV export stopped at 1,000 sales. Saving a menu item on a bad
+  connection could empty its recipe. The lock could come late after the phone slept. Open dialogs stayed on screen after signing
+  out. Reopening the app offline after an hour asked for the password.
+- Security: any signed-in account could write false lines in the audit log through the API. Migration 003 stops that.
+- The Android app has no libraries in it any more, follows the light or dark look, and its back button closes a dialog first.
 
-## Device security
+## Build it
 
-- **PIN lock:** 4 to 8 digits, stored only as a salted PBKDF2 hash on the device. The screen locks after the idle time you choose. The keypad can scramble its digits each time.
-- **Wrong PIN throttling:** delays start after 5 mistakes and grow up to 5 minutes. After 12 mistakes the device signs out and clears its cached data.
-- **Duress PIN:** typing it on the lock screen signs the device out and clears cached data, with no warning on screen.
-  Sales not yet uploaded stay on the device so no money is lost.
-- The PIN protects a signed-in device that is left alone. Account security is the Supabase login. Use a strong, unique password for every staff account.
-
-## How the money stays correct
-
-- Prices, tax and totals are **recomputed on the server** from the catalog. The device cannot make a sale cheaper. (A sale made offline before a price change keeps the price the customer saw.)
-- Sales, stock, bookings and shifts can only change through database functions, never by direct table writes.
-- Stock is taken out in one transaction with the sale. Ingredient rows are locked in a fixed order, so busy tills never deadlock.
-- A receipt number clash between two offline devices is resolved by the server, which issues a new number.
-- Voiding a sale puts the stock back. Only managers and admins can void, and a reason is required.
-
-## Project layout
-
-```
-app/                  the website (static, no build step)
-  js/                 application code (plain ES modules)
-  js/views/           one file per screen
-  css/app.css         Nothing-style design
-  vendor/             supabase-js and the fonts, copied in so the app works offline
-supabase/schema.sql   tables, Row Level Security, database functions
-supabase/seed.sql     optional sample data
-supabase/migrations/  one-off upgrades for existing projects
-android/              Android WebView wrapper and signing instructions
-test/                 database and browser tests, plus a local Supabase stand-in
-.github/workflows/    GitHub Pages and Android release workflows
-```
-
-## Develop and test locally
-
-The tests need Postgres 15+ (port 54329), [PostgREST](https://postgrest.org) (port 54331, config in `test/postgrest.conf`), Node 18+ and Playwright for Python.
-A small stand-in server (`test/mock-supabase.js`) plays the part of Supabase sign-up and sign-in, so no cloud account is needed.
+You need Rust 1.97 with the `wasm32-unknown-unknown` target. [`wasm-opt`](https://github.com/WebAssembly/binaryen/releases) is optional and makes the result smaller.
 
 ```bash
-(cd test && npm install) && bash test/restart.sh                                   # fresh database with schema + sample data, and the stand-in server
-psql -h /tmp -p 54329 -U postgres -d ot -f test/db_test.sql   # database rules: roles, double booking, stock, voids
-python3 test/e2e2.py                                    # 19 browser checks on a phone-sized screen
-python3 test/e2e_photos.py                              # 8 checks for menu and room photos
+cargo xtask build      # the website, in dist/
+cargo test             # the rules of the till
+bash test/run.sh       # database and browser tests, see the top of the file for what they need
 ```
 
-The stand-in mimics only what the app uses (sign-up, password sign-in, REST, photo storage). Real Supabase behaves the same for these.
+| Folder | |
+| --- | --- |
+| `crates/core` | Money, orders, offline queue, PIN rules. No browser code, so it is easy to test. |
+| `crates/app` | The screens, in [Leptos](https://leptos.dev). |
+| `crates/xtask` | Builds the website. |
+| `web` | Page, styles, fonts, icons, service worker. |
+| `android` | The Android app around the website. [Signing and building](android/README.md). |
+| `supabase` | Tables, security rules and functions. |
+| `test` | Browser and database tests, with a small stand-in for Supabase. |
 
-## Credits and licence
+Every push to `main` is tested, published to GitHub Pages and built into an APK. A tag such as `v2.0.0` makes a release.
 
-- OmniTill is released under the [MIT licence](LICENSE).
-- It began as a fork of SENJA POS (MIT, andrasulthan-alt) and keeps its feature ideas. The code was rewritten from scratch.
-- [Doto](https://fonts.google.com/specimen/Doto), [Space Mono](https://fonts.google.com/specimen/Space+Mono) and [Inter](https://rsms.me/inter/) are used under the SIL Open Font Licence 1.1.
-- [supabase-js](https://github.com/supabase/supabase-js) is used under the MIT licence.
-- Visual direction inspired by Nothing OS. This project is not affiliated with Nothing Technology Limited.
+## Licence
+
+[MIT](LICENSE). OmniTill grew out of SENJA POS. The fonts Doto, Space Mono and Inter are under the SIL Open Font Licence 1.1.
+The look is inspired by Nothing OS; this project has no connection with Nothing Technology Limited.

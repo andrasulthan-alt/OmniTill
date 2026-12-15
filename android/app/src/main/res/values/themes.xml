@@ -1,9 +1,9 @@
 <resources>
-    <color name="ot_bg">#0C0C0D</color>
-    <style name="Theme.OmniTill" parent="Theme.AppCompat.NoActionBar">
+    <color name="ot_bg">#F2F2F0</color>
+    <!-- Light or dark like the phone, so "Auto" in the app follows it. -->
+    <style name="Theme.OmniTill" parent="@android:style/Theme.Material.Light.NoActionBar">
         <item name="android:windowBackground">@color/ot_bg</item>
         <item name="android:statusBarColor">@color/ot_bg</item>
-        <item name="android:navigationBarColor">@color/ot_bg</item>
-        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightStatusBar">true</item>
     </style>
 </resources>

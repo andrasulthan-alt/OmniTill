@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data: blob: https: http://localhost:* http://127.0.0.1:*; font-src 'self'; connect-src 'self' https: wss: http://localhost:* http://127.0.0.1:* ws://localhost:* ws://127.0.0.1:*; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#0c0c0d">
+<meta name="color-scheme" content="dark light">
+<meta name="description" content="Point of sale for cafes and small hotels. Works offline and syncs across devices.">
+<title>OmniTill</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="preload" href="omnitill_bg.wasm" as="fetch" type="application/wasm" crossorigin>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div id="boot" class="center"><p class="mono">Loading</p></div>
+<div id="print-area" aria-hidden="true"></div>
+<noscript><p class="center">OmniTill needs JavaScript and WebAssembly.</p></noscript>
+<script type="module" src="boot.js"></script>
+</body>
+</html>
