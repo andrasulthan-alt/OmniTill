@@ -150,7 +150,7 @@ jobs:
           path: out
 
   phone:
-    name: Android ${{ matrix.api }}
+    name: Android ${{ matrix.api }} ${{ matrix.target }}
     needs: android
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -158,6 +158,9 @@ jobs:
       fail-fast: false
       matrix:
         api: [33, 34, 36]
+        target: [google_apis]
+        include:
+          - { api: 34, target: default }   # without Google services
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -171,14 +174,14 @@ jobs:
       - uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: ${{ matrix.api }}
-          target: default   # without Google services, whose restarts take other apps down with them
+          target: ${{ matrix.target }}
           arch: x86_64
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
           script: python3 test/android.py out/OmniTill-*.apk
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: android-${{ matrix.api }}
+          name: android-${{ matrix.api }}-${{ matrix.target }}
           path: android-*.png
 
   release:
