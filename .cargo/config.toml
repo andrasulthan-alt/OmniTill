@@ -3,4 +3,5 @@ xtask = "run --quiet --package xtask --"
 
 # Leptos keeps one copy of shared view code instead of one per screen: a smaller download.
 [target.wasm32-unknown-unknown]
-rustflags = ["--cfg", "erase_components"]
+# References to browser objects inside WebAssembly came in 2021, later than the engine of Android 10.
+rustflags = ["--cfg", "erase_components", "-C", "target-feature=-reference-types"]
