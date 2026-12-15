@@ -15,7 +15,7 @@ def screen():
         out = []
         for n in root.iter('node'):
             t = n.get('text') or n.get('content-desc'); b = [int(x) for x in re.findall(r'\d+', n.get('bounds', ''))]
-            if t and len(b) == 4: out.append((t, (b[0] + b[2]) // 2, (b[1] + b[3]) // 2, n.get('class', ''), n.get('package')))
+            if (t or 'EditText' in n.get('class', '')) and len(b) == 4: out.append((t, (b[0] + b[2]) // 2, (b[1] + b[3]) // 2, n.get('class', ''), n.get('package')))
         return out
     return []
 def find(text, seconds=40):
