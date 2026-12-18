@@ -168,7 +168,8 @@ def photo():
         s = screen()
         for t in s:
             if t[4] != PKG and re.match(r'(Photo|Image) taken|omnitill-red|Picture|Image', t[0] or '') and t[0] not in ('Images', 'Pictures'):
-                tap(t); picked = True; break
+                adb('shell', 'screencap', '-p', '/sdcard/p.png', check=False); adb('pull', '/sdcard/p.png', 'android-picker.png', check=False)
+                print('     tapping', t[:4], 'in', t[4], flush=True); tap(t); picked = True; break
         if picked: break
         for t in s:   # older pickers open on "Recent" and need the Images or Pictures folder
             if (t[0] or '') in ('Images', 'Pictures'): tap(t); break
@@ -180,7 +181,9 @@ def photo():
     for _ in range(20):
         time.sleep(1)
         if in_front() and js('window.got'): break
-    got = js('window.got'); need(got and got[0] == 'image/png' and got[1] > 50 and got[2] == [137, 80, 78, 71], f'the page got {got}')
+    print('     app log:', [l[l.find(' I ') + 3:][:120] for l in adb('logcat', '-d', '-s', 'OmniTill:I', check=False).splitlines() if 'photo' in l])
+    got = js('window.got'); print('     page:', js('[typeof window.got, document.querySelectorAll("input[type=file]").length]'))
+    need(got and got[0] == 'image/png' and got[1] > 50 and got[2] == [137, 80, 78, 71], f'the page got {got}')
 step('picks a photo from the gallery', photo)
 step('no crash', lambda: need(PKG not in adb('logcat', '-d', '-s', 'AndroidRuntime:E', check=False), 'crashed'))
 adb('shell', 'screencap', '-p', '/sdcard/o.png'); adb('pull', '/sdcard/o.png', 'android-screen.png')

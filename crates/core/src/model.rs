@@ -438,6 +438,8 @@ pub struct AuditRow {
     #[serde(default, rename = "ref")]
     pub reference: Option<String>,
     #[serde(default)]
+    pub actor: Option<String>,
+    #[serde(default)]
     pub detail: Value,
 }
 

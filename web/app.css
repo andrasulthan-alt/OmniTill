@@ -247,12 +247,12 @@ img.mini{width:36px;height:36px;object-fit:cover;border-radius:8px;flex:none;bac
 .link{border:0;background:none;padding:10px 0;min-height:44px;color:var(--dim);font-size:13px;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
 .link:hover{color:var(--text)}
 .auth .link{min-height:34px;padding:0}
-input.date{max-width:170px} input.short{max-width:120px} select.short-select{width:auto;max-width:60%} select.role{min-width:130px}
+input.date{max-width:170px} input.short{max-width:120px} select.short-select{width:auto;max-width:60%} select.role{min-width:130px} .table td>.muted{overflow-wrap:anywhere}
 .banner>span:first-child{flex:1 1 220px}
 .shift-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px}
 .discount{margin:4px 0 10px} .discount input{flex:1 1 0;min-width:0}
 .check{margin-bottom:12px}
-.recipe{margin-bottom:8px} .recipe select{flex:2} .recipe input{flex:0 1 110px}
+.recipe{margin-bottom:8px} .recipe select{flex:1;min-width:0} .recipe input{flex:0 0 76px;min-width:0}
 .bar{padding:6px 0} .grid2.cards{margin:16px 0} .grid2.cards .card{min-width:0}
 @media (max-width:639px){.grid2.cards{grid-template-columns:1fr}}
 .receipt .strong{font-weight:700;font-size:14px}

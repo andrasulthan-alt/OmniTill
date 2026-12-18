@@ -1,9 +1,10 @@
 use crate::api;
-use crate::js::{date_only, date_time};
+use crate::js::{date_only, date_time, money};
 use crate::state::app;
 use crate::ui::{self, Loader, choices, thead};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
+use omnitill_core::dec::Dec;
 use omnitill_core::model::{AuditRow, Profile, Role};
 use omnitill_core::rest::Query;
 use serde_json::{Value, json};
@@ -63,22 +64,34 @@ fn People() -> impl IntoView {
 
 #[component]
 fn Audit() -> impl IntoView {
-    let log = Loader::<Vec<AuditRow>>::new();
-    log.fetch(false, async { api::rows(Query::on("audit_log").select("*").order("at.desc").page(200, 0)).await });
-    log.show("The audit log", |rows| {
+    let log = Loader::<(Vec<AuditRow>, Vec<Profile>)>::new();
+    log.fetch(false, async {
+        let rows = api::rows(Query::on("audit_log").select("*").order("at.desc").page(200, 0)).await?;
+        // Only for the names: the log itself is still shown when this fails.
+        let people = api::all_rows(Query::on("profiles").select("*")).await.unwrap_or_default();
+        Ok((rows, people))
+    });
+    log.show("The audit log", |(rows, people)| {
         if rows.is_empty() {
             return view! { <div class="empty">"Nothing logged yet."</div> }.into_any();
         }
+        let who = move |id: &Option<String>| match id {
+            None => "System".to_string(),
+            Some(id) => people.iter().find(|p| &p.id == id).map_or_else(|| "Removed account".into(), |p| p.full_name.clone()),
+        };
         view! {
             <div class="card flush scroll-x"><table class="table">
-                {thead(&[("When", "wide"), ("Action", ""), ("Reference", "wide"), ("Detail", "")])}
-                <tbody>{rows.into_iter().map(|r| view! {
-                    <tr>
-                        <td class="num wide">{date_time(&r.at)}</td>
-                        <td><span class="tag">{r.action.replace('_', " ")}</span><div class="phone muted">{date_time(&r.at)}</div></td>
-                        <td class="muted wide">{r.reference.unwrap_or_default().chars().take(12).collect::<String>()}</td>
-                        <td class="muted">{detail(&r.detail)}</td>
-                    </tr>
+                {thead(&[("When", "wide"), ("What", ""), ("Who", "wide"), ("Detail", "")])}
+                <tbody>{rows.into_iter().map(|r| {
+                    let by = who(&r.actor);
+                    view! {
+                        <tr>
+                            <td class="num wide">{date_time(&r.at)}</td>
+                            <td><span class="tag">{action(&r.action)}</span><div class="phone muted">{format!("{} · {by}", date_time(&r.at))}</div></td>
+                            <td class="wide">{by.clone()}</td>
+                            <td class="muted">{detail(&r.detail)}</td>
+                        </tr>
+                    }
                 }).collect_view()}</tbody>
             </table></div>
         }
@@ -86,14 +99,31 @@ fn Audit() -> impl IntoView {
     })
 }
 
-/// `{"role_from":"pending","role_to":"cashier"}` as "role from: pending, role to: cashier".
+/// `sale_voided` as "Sale voided".
+fn action(a: &str) -> String {
+    let words = a.replace('_', " ");
+    let mut c = words.chars();
+    c.next().map(|f| f.to_uppercase().chain(c).collect()).unwrap_or_default()
+}
+
+/// `{"no":"OT-1","total":124740,"reason":"Wrong table"}` as "No OT-1 · Total Rp 124.740 · Reason Wrong table".
 fn detail(v: &Value) -> String {
+    const MONEY: [&str; 6] = ["total", "expected", "counted", "paid", "deposit", "amount"];
     let text: Vec<String> = v
         .as_object()
         .into_iter()
         .flatten()
-        .filter(|(_, v)| !v.is_array() && !v.is_object())
-        .map(|(k, v)| format!("{}: {}", k.replace('_', " "), v.as_str().map_or_else(|| v.to_string(), Into::into)))
+        .filter(|(_, v)| !v.is_array() && !v.is_object() && !v.is_null())
+        .map(|(k, v)| {
+            let value = match (MONEY.contains(&k.as_str()), v) {
+                (true, Value::Number(n)) => money(Dec::from_f64(n.as_f64().unwrap_or_default())),
+                (true, Value::String(s)) if Dec::parse(s).is_some() => money(Dec::parse(s).unwrap_or_default()),
+                (_, Value::Number(n)) => Dec::from_f64(n.as_f64().unwrap_or_default()).to_string(),
+                (_, Value::String(s)) => s.replace('_', " "),
+                (_, other) => other.to_string(),
+            };
+            format!("{} {value}", action(k))
+        })
         .collect();
-    text.join(", ").chars().take(160).collect()
+    text.join(" · ").chars().take(200).collect()
 }

@@ -4,7 +4,7 @@ members = ["crates/core", "crates/app", "crates/xtask"]
 default-members = ["crates/core"]
 
 [workspace.package]
-version = "2.0.1"
+version = "2.0.2"
 edition = "2024"
 license = "MIT"
 repository = "https://github.com/andrasulthan-alt/OmniTill"

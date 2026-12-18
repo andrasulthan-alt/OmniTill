@@ -14,6 +14,7 @@ import android.os.Environment;
 import android.print.PrintAttributes;
 import android.print.PrintManager;
 import android.provider.MediaStore;
+import android.util.Log;
 import android.view.View;
 import android.view.ViewGroup;
 import android.webkit.JavascriptInterface;
@@ -198,6 +199,7 @@ public final class MainActivity extends Activity {
         super.onActivityResult(request, result, data);
         if (request != PICK_PHOTO || photo == null) return;
         Uri u = result == RESULT_OK && data != null ? data.getData() : null;
+        Log.i("OmniTill", "photo picker answered " + result + (u == null ? " without a photo" : " with a photo"));
         photo.onReceiveValue(u == null ? null : new Uri[] {u});
         photo = null;
     }
