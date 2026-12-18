@@ -150,7 +150,11 @@ step('opens the print screen and comes back', prints)
 PICK = """window.got = null; const f = document.createElement('input'); f.type = 'file'; f.accept = 'image/*'; document.body.append(f);
 window.events = []; ['input', 'change', 'cancel', 'focus'].forEach(e => f.addEventListener(e, () => window.events.push(e + ':' + f.files.length)));
 f.onchange = () => { const b = f.files[0]; if (!b) { window.got = 'none'; return; }
-  const r = new FileReader(); r.onload = () => { window.got = [b.type, b.size, Array.from(new Uint8Array(r.result).slice(0, 4))]; };
+  const r = new FileReader(); r.onload = () => { const head = Array.from(new Uint8Array(r.result).slice(0, 4));
+    // then shrink it the way the app does before upload
+    createImageBitmap(b).then(img => { const c = document.createElement('canvas'); c.width = img.width; c.height = img.height; c.getContext('2d').drawImage(img, 0, 0);
+      c.toBlob(small => { window.got = [b.type, b.size, head, img.width, small ? small.type : 'none']; }, 'image/webp', 0.8); })
+    .catch(e => { window.got = ['not shrunk', String(e)]; }); };
   r.onerror = () => { window.got = ['unreadable', b.type, b.size, b.name, String(r.error)]; }; r.readAsArrayBuffer(b); }; f.click();"""
 def photo():
     # A small red picture in the phone's gallery
@@ -186,7 +190,7 @@ def photo():
         if in_front() and js('window.got'): break
     print('     app log:', [l[l.find(' I ') + 3:][:120] for l in adb('logcat', '-d', '-s', 'OmniTill:I', check=False).splitlines() if 'photo' in l])
     got = js('window.got'); print('     page:', js('JSON.stringify([window.got, window.events, document.querySelectorAll("input[type=file]").length])'))
-    need(got and got[0] == 'image/png' and got[1] > 50 and got[2] == [137, 80, 78, 71], f'the page got {got}')
+    need(got and got[0] == 'image/png' and got[1] > 50 and got[2] == [137, 80, 78, 71] and got[3] == 64 and got[4] in ('image/webp', 'image/png'), f'the page got {got}')
 step('picks a photo from the gallery', photo)
 step('no crash', lambda: need(PKG not in adb('logcat', '-d', '-s', 'AndroidRuntime:E', check=False), 'crashed'))
 adb('shell', 'screencap', '-p', '/sdcard/o.png'); adb('pull', '/sdcard/o.png', 'android-screen.png')
