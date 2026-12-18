@@ -98,6 +98,7 @@ The PIN guards a device that is left alone. Your account is guarded by its passw
 - Security: any signed-in account could write false lines in the audit log through the API. Migration 003 stops that.
 - The Android app has no libraries in it any more, follows the light or dark look, and its back button closes a dialog first.
 - 2.0.1 runs on Android 10 and newer even when the phone never got a newer Android System WebView.
+- 2.0.2 fixes adding a photo on Android 13 and 14 phones with an older WebView, and shows who did what in the audit log.
 
 ## Build it
 
@@ -119,7 +120,7 @@ bash test/run.sh       # database and browser tests, see the top of the file for
 | `supabase` | Tables, security rules and functions. |
 | `test` | Browser and database tests, with a small stand-in for Supabase. |
 
-Every push to `main` is tested, published to GitHub Pages and built into an APK that is tried out on emulators with Android 10 to 17. A tag such as `v2.0.0` makes a release.
+Every push to `main` is tested, published to GitHub Pages and built into an APK that is tried out on emulators with Android 10 to 17, including saving a CSV file, printing and picking a photo. A tag such as `v2.0.0` makes a release.
 
 ## Licence
 

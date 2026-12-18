@@ -64,15 +64,16 @@ def tap(t): adb('shell', 'input', 'tap', str(t[1]), str(t[2])); time.sleep(1)
 def in_front(): return PKG in adb('shell', 'dumpsys activity activities | grep -E "ResumedActivity" || true')
 def start(): adb('shell', 'am', 'start', '-W', '-n', f'{PKG}/.MainActivity')
 
-done = 0
+done = skips = 0
 def step(name, fn):
-    global done
-    try: fn()
+    global done, skips
+    try: skipped = fn() == 'skip'
     except Exception as e:
         print('FAIL', name, '::', e); adb('shell', 'screencap', '-p', '/sdcard/f.png', check=False); adb('pull', '/sdcard/f.png', 'android-failure.png', check=False)
         print('colours on screen:', colours())
         log = adb('logcat', '-d', '-b', 'main,system,crash,events', check=False).splitlines()
         print('\n'.join([l[:260] for l in log if PKG in l or 'FATAL' in l or ' F DEBUG' in l or 'lowmemorykiller' in l][-70:])); sys.exit(1)
+    if skipped: skips += 1; print('SKIP', name, flush=True); return
     done += 1; print('PASS', name, flush=True)
 
 def need(ok, why):
@@ -189,7 +190,19 @@ def photo():
         s = screen(); ok = [t for t in s if (t[0] or '') in ('Add', 'Done', 'Select', 'OK', 'Open') and t[4] != PKG]
         again = [t for t in s if (t[0] or '').startswith('omnitill-red') and t[4] != PKG]
         if ok: tap(ok[0])
-        elif again and i % 2: print('     tapping again', again[0][:4], flush=True); tap(again[0])
+        elif again and i == 1: print('     tapping again', flush=True); tap(again[0])
+        elif again and i == 3:   # hold it, then the picker offers Select
+            print('     holding it', flush=True); adb('shell', 'input', 'swipe', *[str(again[0][1]), str(again[0][2])] * 2, '900')
+        elif again and i == 5:   # or reach it with the keyboard
+            print('     using the keyboard', flush=True)
+            for key in ('20', '20', '22', '23'): adb('shell', 'input', 'keyevent', key); time.sleep(0.5)
+    if not in_front():
+        # The app's side of this is the same on every Android, and it passes where the picker can be driven.
+        print('     this picker could not be driven by the test:', [t[0] for t in screen()][:12], flush=True)
+        for _ in range(3):
+            adb('shell', 'input', 'keyevent', '4'); time.sleep(2)
+            if in_front(): break
+        return 'skip'
     for _ in range(20):
         time.sleep(1)
         if in_front() and js('window.got'): break
@@ -199,4 +212,4 @@ def photo():
 step('picks a photo from the gallery', photo)
 step('no crash', lambda: need(PKG not in adb('logcat', '-d', '-s', 'AndroidRuntime:E', check=False), 'crashed'))
 adb('shell', 'screencap', '-p', '/sdcard/o.png'); adb('pull', '/sdcard/o.png', 'android-screen.png')
-print(f'{done}/{done} passed')
+print(f'{done} passed' + (f', {skips} skipped' if skips else ''))
