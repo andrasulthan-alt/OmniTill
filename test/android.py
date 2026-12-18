@@ -28,17 +28,21 @@ PAGE = '''JSON.stringify([...document.body.querySelectorAll('*')].map(e => {
   const text = [...e.childNodes].filter(n => n.nodeType == 3).map(n => n.data).join('').trim();
   return [text, (r.left + r.width / 2) * d, (r.top + r.height / 2) * d, field ? 'EditText' : e.tagName, r.width * r.height > 0 && (field || !!text)];
 }).filter(x => x[4]))'''
-def page(top):
+def js(expression, gesture=False):
+    """Runs JavaScript in the app's page, as the browser's developer tools do. gesture: as if the user had tapped."""
     pid = adb('shell', 'pidof', PKG).strip(); adb('forward', 'tcp:9333', f'localabstract:webview_devtools_remote_{pid}')
     tabs = json.load(urllib.request.urlopen('http://127.0.0.1:9333/json', timeout=10))
     ws = websocket.create_connection(next(t for t in tabs if 'index.html' in t['url'])['webSocketDebuggerUrl'], timeout=10, suppress_origin=True)
     try:
-        ws.send(json.dumps({'id': 1, 'method': 'Runtime.evaluate', 'params': {'expression': PAGE, 'returnByValue': True}}))
+        ws.send(json.dumps({'id': 1, 'method': 'Runtime.evaluate', 'params': {'expression': expression, 'returnByValue': True, 'userGesture': gesture, 'awaitPromise': True}}))
         while True:
             m = json.loads(ws.recv())
             if m.get('id') == 1: break
     finally: ws.close()
-    return [(t, int(x), int(y) + top, kind, PKG) for t, x, y, kind, _ in json.loads(m['result']['result']['value'])]
+    if 'exceptionDetails' in m['result']: raise Exception(f'JavaScript: {m["result"]["exceptionDetails"]}')
+    return m['result']['result'].get('value')
+def page(top):
+    return [(t, int(x), int(y) + top, kind, PKG) for t, x, y, kind, _ in json.loads(js(PAGE))]
 def find(text, seconds=40):
     end = time.time() + seconds
     while time.time() < end:
@@ -123,6 +127,61 @@ def light():
         else: raise Exception(f'night mode {night} shows {n}')
         need(in_front(), 'the app is gone')
 step('follows light and dark', light)
+def front(): return adb('shell', 'dumpsys activity activities | grep -E "ResumedActivity" || true')
+def saves():
+    # What "Export CSV" in Reports and the backup in Settings hand to Android
+    text = 'Receipt,Total\nOT-1,"79,000"\nCaf\u00e9 latte,25000\n'
+    need(js(f'OmniTillAndroid.saveFile("omnitill-test.csv", "text/csv", {json.dumps(text)})') is True, 'saveFile said no')
+    on_phone = adb('shell', 'cat', '/sdcard/Download/omnitill-test.csv', check=False) or adb('shell', 'cat', f'/sdcard/Android/data/{PKG}/files/Download/omnitill-test.csv', check=False)
+    need(on_phone == text, f'the file holds {on_phone!r}')
+    need(js('OmniTillAndroid.saveFile("../../x?.csv", "text/csv", "a")') is True and 'x_.csv' in adb('shell', 'ls', '/sdcard/Download/', check=False), 'a strange name was not made safe')
+step('saves a CSV file to Downloads', saves)
+def prints():
+    js('document.getElementById("print-area").textContent = "OmniTill test receipt"; OmniTillAndroid.printPage()')
+    for _ in range(20):
+        time.sleep(1)
+        if 'printspooler' in front(): break
+    need('printspooler' in front(), f'no print screen: {front()}')
+    for _ in range(3):
+        adb('shell', 'input', 'keyevent', '4'); time.sleep(2)
+        if in_front(): break
+    need(in_front(), 'the app did not come back after printing')
+step('opens the print screen and comes back', prints)
+PICK = """window.got = null; const f = document.createElement('input'); f.type = 'file'; f.accept = 'image/*'; document.body.append(f);
+f.onchange = async () => { const b = f.files[0]; window.got = b ? [b.type, b.size, Array.from(new Uint8Array(await b.slice(0, 4).arrayBuffer()))] : 'none'; }; f.click();"""
+def photo():
+    # A small red picture in the phone's gallery
+    import struct, zlib
+    raw = b''.join(b'\0' + b'\xd0\x21\x2b' * 64 for _ in range(64))
+    chunk = lambda kind, data: struct.pack('>I', len(data)) + kind + data + struct.pack('>I', zlib.crc32(kind + data))
+    open('red.png', 'wb').write(b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', 64, 64, 8, 2, 0, 0, 0)) + chunk(b'IDAT', zlib.compress(raw)) + chunk(b'IEND', b''))
+    adb('push', 'red.png', '/sdcard/Pictures/omnitill-red.png')
+    adb('shell', 'am', 'broadcast', '-a', 'android.intent.action.MEDIA_SCANNER_SCAN_FILE', '-d', 'file:///sdcard/Pictures/omnitill-red.png', check=False)
+    adb('shell', 'content', 'call', '--method', 'scan_volume', '--uri', 'content://media', '--arg', 'external_primary', check=False); time.sleep(3)
+    js(PICK, gesture=True)    # the same kind of field the menu uses for a product photo
+    for _ in range(20):
+        time.sleep(1)
+        if not in_front(): break
+    need(not in_front(), 'no photo picker opened')
+    picked = False
+    for _ in range(25):     # the picker looks different on every Android version
+        s = screen()
+        for t in s:
+            if t[4] != PKG and re.match(r'(Photo|Image) taken|omnitill-red|Picture|Image', t[0] or '') and t[0] not in ('Images', 'Pictures'):
+                tap(t); picked = True; break
+        if picked: break
+        for t in s:   # older pickers open on "Recent" and need the Images or Pictures folder
+            if (t[0] or '') in ('Images', 'Pictures'): tap(t); break
+        time.sleep(1)
+    need(picked, f'the picture is not in the picker: {[t[0] for t in screen()][:30]}')
+    time.sleep(2)
+    for t in screen():      # some pickers ask for a tap on Add or Done
+        if (t[0] or '') in ('Add', 'Done', 'Select', 'OK') and t[4] != PKG: tap(t)
+    for _ in range(20):
+        time.sleep(1)
+        if in_front() and js('window.got'): break
+    got = js('window.got'); need(got and got[0] == 'image/png' and got[1] > 50 and got[2] == [137, 80, 78, 71], f'the page got {got}')
+step('picks a photo from the gallery', photo)
 step('no crash', lambda: need(PKG not in adb('logcat', '-d', '-s', 'AndroidRuntime:E', check=False), 'crashed'))
 adb('shell', 'screencap', '-p', '/sdcard/o.png'); adb('pull', '/sdcard/o.png', 'android-screen.png')
 print(f'{done}/{done} passed')
