@@ -24,5 +24,10 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <provider
+            android:name=".PickedPhoto"
+            android:authorities="app.omnitill.picked"
+            android:exported="false" />
     </application>
 </manifest>

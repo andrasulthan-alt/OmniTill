@@ -199,9 +199,18 @@ public final class MainActivity extends Activity {
         super.onActivityResult(request, result, data);
         if (request != PICK_PHOTO || photo == null) return;
         Uri u = result == RESULT_OK && data != null ? data.getData() : null;
-        Log.i("OmniTill", "photo picker answered " + result + (u == null ? " without a photo" : " with a photo"));
-        photo.onReceiveValue(u == null ? null : new Uri[] {u});
+        ValueCallback<Uri[]> give = photo;
         photo = null;
+        Log.i("OmniTill", "photo picker answered " + result + (u == null ? " without a photo" : " with a photo"));
+        if (u == null) {
+            give.onReceiveValue(null);
+            return;
+        }
+        // The page reads a private copy; see PickedPhoto. Copying a large photo takes a moment, so not on this thread.
+        new Thread(() -> {
+            Uri copy = PickedPhoto.copy(getApplicationContext(), u);
+            runOnUiThread(() -> give.onReceiveValue(new Uri[] {copy != null ? copy : u}));
+        }).start();
     }
 
     /** Called by the app as window.OmniTillAndroid. Runs on a WebView thread. */

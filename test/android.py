@@ -173,6 +173,7 @@ def photo():
     picked = False
     for _ in range(25):     # the picker looks different on every Android version
         s = screen()
+        s.sort(key=lambda t: t[0] != 'omnitill-red.png')   # the name itself, not its icon: a tap on the icon only marks it
         for t in s:
             if t[4] != PKG and re.match(r'(Photo|Image) taken|omnitill-red|Picture|Image', t[0] or '') and t[0] not in ('Images', 'Pictures'):
                 adb('shell', 'screencap', '-p', '/sdcard/p.png', check=False); adb('pull', '/sdcard/p.png', 'android-picker.png', check=False)
@@ -182,9 +183,11 @@ def photo():
             if (t[0] or '') in ('Images', 'Pictures'): tap(t); break
         time.sleep(1)
     need(picked, f'the picture is not in the picker: {[t[0] for t in screen()][:30]}')
-    time.sleep(2)
-    for t in screen():      # some pickers ask for a tap on Add or Done
-        if (t[0] or '') in ('Add', 'Done', 'Select', 'OK') and t[4] != PKG: tap(t)
+    for _ in range(6):      # some pickers ask for a tap on Add, Done or Select
+        time.sleep(2)
+        if in_front(): break
+        for t in screen():
+            if (t[0] or '') in ('Add', 'Done', 'Select', 'OK', 'Open') and t[4] != PKG: tap(t); break
     for _ in range(20):
         time.sleep(1)
         if in_front() and js('window.got'): break
