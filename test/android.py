@@ -93,7 +93,13 @@ def opens():
             print('     trying again, colours on screen:', colours()); adb('shell', 'am', 'force-stop', PKG)
 step('opens on the sign-in page', opens)
 def forms():
-    tap(find('Create account')); find('Your name', 10); tap(find('I have an account')); find('Sign in to continue', 10)
+    for last in (False, False, True):   # a tap while the page still moves can land on the button next to it
+        tap(find('Create account'))
+        try: find('Your name', 10); break
+        except Exception:
+            if last: raise
+            adb('shell', 'input', 'keyevent', '4' if not in_front() else '111'); time.sleep(1)
+    tap(find('I have an account')); find('Sign in to continue', 10)
     tap(find('Use another database')); find('Connect to your database', 10)
 step('buttons and pages work', forms)
 def refuses():
