@@ -183,11 +183,13 @@ def photo():
             if (t[0] or '') in ('Images', 'Pictures'): tap(t); break
         time.sleep(1)
     need(picked, f'the picture is not in the picker: {[t[0] for t in screen()][:30]}')
-    for _ in range(6):      # some pickers ask for a tap on Add, Done or Select
+    for i in range(8):      # some pickers ask for a tap on Add, Done or Select, or take the first tap as a mark
         time.sleep(2)
         if in_front(): break
-        for t in screen():
-            if (t[0] or '') in ('Add', 'Done', 'Select', 'OK', 'Open') and t[4] != PKG: tap(t); break
+        s = screen(); ok = [t for t in s if (t[0] or '') in ('Add', 'Done', 'Select', 'OK', 'Open') and t[4] != PKG]
+        again = [t for t in s if (t[0] or '').startswith('omnitill-red') and t[4] != PKG]
+        if ok: tap(ok[0])
+        elif again and i % 2: print('     tapping again', again[0][:4], flush=True); tap(again[0])
     for _ in range(20):
         time.sleep(1)
         if in_front() and js('window.got'): break

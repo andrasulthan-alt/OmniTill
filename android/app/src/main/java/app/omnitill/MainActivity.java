@@ -217,7 +217,9 @@ public final class MainActivity extends Activity {
     public final class Bridge {
         @JavascriptInterface
         public boolean saveFile(String name, String mime, String text) {
-            String safe = name.replaceAll("[^A-Za-z0-9._-]", "_");
+            // Only plain characters, and no dot at the start: that would hide the file or climb out of Downloads.
+            String safe = name.replaceAll("[^A-Za-z0-9._-]", "_").replaceAll("^[._]+", "");
+            if (safe.isEmpty()) safe = "omnitill-export";
             byte[] data = text.getBytes(StandardCharsets.UTF_8);
             String where = "Downloads";
             try {
